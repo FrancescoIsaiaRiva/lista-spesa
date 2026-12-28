@@ -86,6 +86,7 @@ function loadState() {
 
 let state = loadState();
 let activeSection = state.activeSection;
+let isExportingPdf = false;
 
 function saveState() {
   try {
@@ -428,21 +429,81 @@ function fitSheetToOnePage() {
     `Tutti i ${totalSelected} prodotti su 1 A4 · ${fs.toFixed(2)}pt · Riquadri ${ratioLabel} · Famiglia ${familyCols} col.`;
 }
 
-function applyPrintScale() {
-  const targetW = els.a4Sheet.offsetWidth || 1;
-  const targetH = els.a4Sheet.offsetHeight || 1;
-  const scrollW = els.a4Sheet.scrollWidth || targetW;
-  const scrollH = els.a4Sheet.scrollHeight || targetH;
+async function exportSheetToSinglePagePdf() {
+  if (isExportingPdf) return;
+  isExportingPdf = true;
+  const prevLabel = els.btnPrint.textContent;
+  els.btnPrint.disabled = true;
+  els.btnPrint.textContent = "Genero PDF...";
 
-  const scaleX = targetW / scrollW;
-  const scaleY = targetH / scrollH;
-  const scale = Math.min(1, scaleX, scaleY);
+  try {
+    snapshotCurrentList();
+    saveState();
+    applySettings();
+    fitSheetToOnePage();
 
-  document.documentElement.style.setProperty("--print-scale", scale.toFixed(4));
-}
+    if (typeof window.html2canvas !== "function" || !window.jspdf?.jsPDF) {
+      window.print();
+      return;
+    }
 
-function clearPrintScale() {
-  document.documentElement.style.removeProperty("--print-scale");
+    // Cattura su un clone offscreen con larghezza A4 fissa per evitare clip su mobile
+    const clone = els.a4Sheet.cloneNode(true);
+    clone.style.position = "fixed";
+    clone.style.left = "-99999px";
+    clone.style.top = "0";
+    clone.style.width = "210mm";
+    clone.style.minHeight = "297mm";
+    clone.style.height = "auto";
+    clone.style.boxShadow = "none";
+    clone.style.transform = "none";
+    document.body.appendChild(clone);
+
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+    const canvas = await window.html2canvas(clone, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: "#ffffff",
+      logging: false
+    });
+
+    document.body.removeChild(clone);
+
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+
+    const pageW = 210;
+    const pageH = 297;
+    const margin = 5;
+    const maxW = pageW - margin * 2;
+    const maxH = pageH - margin * 2;
+
+    const imgRatio = canvas.width / canvas.height;
+    let drawW = maxW;
+    let drawH = drawW / imgRatio;
+
+    if (drawH > maxH) {
+      drawH = maxH;
+      drawW = drawH * imgRatio;
+    }
+
+    const offsetX = (pageW - drawW) / 2;
+    const offsetY = margin;
+
+    const imgData = canvas.toDataURL("image/jpeg", 0.94);
+    pdf.addImage(imgData, "JPEG", offsetX, offsetY, drawW, drawH, undefined, "FAST");
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    pdf.save(`lista-spesa-a4-${stamp}.pdf`);
+  } catch (err) {
+    console.error("Errore export PDF:", err);
+    window.print();
+  } finally {
+    els.btnPrint.disabled = false;
+    els.btnPrint.textContent = prevLabel;
+    isExportingPdf = false;
+  }
 }
 
 function renderPresets() {
@@ -612,26 +673,7 @@ const onSettingsChange = () => {
 });
 
 els.btnAutoFit.addEventListener("click", fitSheetToOnePage);
-
-window.addEventListener("beforeprint", () => {
-  fitSheetToOnePage();
-  applyPrintScale();
-});
-
-window.addEventListener("afterprint", () => {
-  clearPrintScale();
-});
-
-els.btnPrint.addEventListener("click", () => {
-  snapshotCurrentList();
-  saveState();
-  applySettings();
-  fitSheetToOnePage();
-  applyPrintScale();
-  setTimeout(() => {
-    window.print();
-  }, 60);
-});
+els.btnPrint.addEventListener("click", exportSheetToSinglePagePdf);
 
 els.savePresetForm.addEventListener("submit", e => {
   e.preventDefault();
