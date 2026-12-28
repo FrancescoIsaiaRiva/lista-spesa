@@ -1,6 +1,6 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v8";
+const STORAGE_KEY = "spesa_a4_state_v9";
 
 const DEFAULT_SETTINGS = {
   minFont: 5,
@@ -17,6 +17,8 @@ const DEFAULT_SETTINGS = {
   autoSplitRatio: true,
   autoColumnsFamily: true
 };
+
+const VALID_SORTS = new Set(["aisle_desc", "aisle_asc", "alpha", "selected"]);
 
 function escapeHTML(str) {
   return String(str)
@@ -49,26 +51,45 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      return { items: fallbackItems, settings: Object.assign({}, DEFAULT_SETTINGS), presets: [], previousList: null };
+      return {
+        items: fallbackItems,
+        settings: Object.assign({}, DEFAULT_SETTINGS),
+        sort: "aisle_desc",
+        activeSection: "family",
+        presets: [],
+        previousList: null
+      };
     }
     const parsed = JSON.parse(raw);
     const savedItems = cloneItems(parsed.items);
+    const sort = VALID_SORTS.has(parsed.sort) ? parsed.sort : "aisle_desc";
+    const activeSection = parsed.activeSection === "grandparents" ? "grandparents" : "family";
     return {
       items: savedItems.length > 0 ? savedItems : fallbackItems,
       settings: Object.assign({}, DEFAULT_SETTINGS, parsed.settings || {}),
+      sort,
+      activeSection,
       presets: Array.isArray(parsed.presets) ? parsed.presets : [],
       previousList: Array.isArray(parsed.previousList) ? parsed.previousList : null
     };
   } catch {
-    return { items: fallbackItems, settings: Object.assign({}, DEFAULT_SETTINGS), presets: [], previousList: null };
+    return {
+      items: fallbackItems,
+      settings: Object.assign({}, DEFAULT_SETTINGS),
+      sort: "aisle_desc",
+      activeSection: "family",
+      presets: [],
+      previousList: null
+    };
   }
 }
 
 let state = loadState();
-let activeSection = "family";
+let activeSection = state.activeSection;
 
 function saveState() {
   try {
+    state.activeSection = activeSection;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {}
 }
@@ -123,6 +144,16 @@ const els = {
   presetList: document.getElementById("presetList")
 };
 
+// Sentinella invisibile per convertire mm in px reali su Android/iOS/desktop
+const mmProbe = document.createElement("div");
+mmProbe.style.cssText = "position:fixed;left:-9999px;top:-9999px;width:1mm;height:285mm;visibility:hidden;pointer-events:none;";
+document.body.appendChild(mmProbe);
+
+function getMaxSheetHeightPx() {
+  const h = mmProbe.getBoundingClientRect().height;
+  return h > 100 ? h : 1077; // fallback ~285mm @ 96dpi
+}
+
 function aisleRank(aisle) {
   const s = String(aisle).toUpperCase();
   if (s === "CÀSA" || s === "CASA") return -1;
@@ -143,6 +174,7 @@ function applySettings() {
   document.documentElement.style.setProperty("--box-gap", `${state.settings.boxGap}mm`);
   document.documentElement.style.setProperty("--color-family", state.settings.colorFamily);
   document.documentElement.style.setProperty("--color-grandparents", state.settings.colorGrandparents);
+
   els.colorFamily.value = state.settings.colorFamily;
   els.colorGrandparents.value = state.settings.colorGrandparents;
   els.minFontInput.value = state.settings.minFont;
@@ -157,6 +189,7 @@ function applySettings() {
   els.markerCustomInput.classList.toggle("hidden", state.settings.markerMode !== "custom");
   els.autoSplitRatio.checked = Boolean(state.settings.autoSplitRatio);
   els.autoColumnsFamily.checked = Boolean(state.settings.autoColumnsFamily);
+  els.sortSelect.value = VALID_SORTS.has(state.sort) ? state.sort : "aisle_desc";
   els.btnRestorePrevious.disabled = !state.previousList;
 }
 
@@ -180,12 +213,13 @@ function setView(mode) {
 
   if (mode === "print") {
     els.viewPrint.classList.remove("hidden");
-    fitSheetToOnePage();
+    requestAnimationFrame(() => fitSheetToOnePage());
   } else if (mode === "presets") {
     els.viewPresets.classList.remove("hidden");
     renderPresets();
   } else {
     activeSection = mode;
+    saveState();
     els.viewCatalog.classList.remove("hidden");
     renderList();
   }
@@ -193,7 +227,7 @@ function setView(mode) {
 
 function renderList() {
   const q = els.searchInput.value.trim().toLowerCase();
-  const sort = els.sortSelect.value;
+  const sort = state.sort;
 
   const list = state.items
     .filter(item => item.section === activeSection)
@@ -340,18 +374,20 @@ function buildSectionHTML(sectionKey) {
 }
 
 function hasSheetOverflow() {
-  const maxPagePx = els.a4Sheet.getBoundingClientRect().width * (285 / 198);
+  const maxPagePx = getMaxSheetHeightPx();
   const sheetHeight = els.a4Sheet.scrollHeight;
-  const famHorizOver = els.colFamily.scrollWidth > els.colFamily.clientWidth + 2;
-  const nonHorizOver = els.colGrandparents.scrollWidth > els.colGrandparents.clientWidth + 2;
-  return sheetHeight > maxPagePx + 4 || famHorizOver || nonHorizOver;
+  const famHorizOver = els.colFamily.scrollWidth > els.colFamily.clientWidth + 4;
+  const nonHorizOver = els.colGrandparents.scrollWidth > els.colGrandparents.clientWidth + 4;
+  return sheetHeight > maxPagePx + 8 || famHorizOver || nonHorizOver;
 }
 
 function findMaxFittingFont(sheetCols, familyCols, maxFs, minFs) {
   els.a4Sheet.style.setProperty("--sheet-cols", sheetCols);
   els.a4Sheet.style.setProperty("--family-cols", String(familyCols));
+  void els.a4Sheet.offsetHeight; // forza reflow su iOS/Android
   for (let fs = maxFs; fs >= minFs; fs -= 0.25) {
     els.a4Sheet.style.setProperty("--font-size-sheet", `${fs}pt`);
+    void els.a4Sheet.offsetHeight;
     if (!hasSheetOverflow()) return { fits: true, fs };
   }
   return { fits: false, fs: minFs };
@@ -366,7 +402,6 @@ function fitSheetToOnePage() {
   const splitFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.splitFont) || 7.5));
   const colSwitchFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.colSwitchFont) || 6.5));
 
-  // Parte sempre da 1 colonna Famiglia e 50/50 (se autoSplitRatio attivo)
   const candidates = [];
   if (state.settings.autoSplitRatio) {
     candidates.push({ ratio: "1fr 1fr", label: "50/50", cols: 1 });
@@ -387,12 +422,8 @@ function fitSheetToOnePage() {
     const res = findMaxFittingFont(cand.ratio, cand.cols, maxFs, minFs);
     chosen = { ...cand, fs: res.fs, fits: res.fits };
 
-    // Se è 50/50 e il font resta >= splitFs, fermati lì
     if (res.fits && cand.ratio === "1fr 1fr" && res.fs >= splitFs) break;
-
-    // Se è 2/3-1/3 a 1 colonna e il font resta >= colSwitchFs (o autoColumnsFamily è spento), fermati lì
     if (res.fits && cand.ratio === "2fr 1fr" && cand.cols === 1 && (!state.settings.autoColumnsFamily || res.fs >= colSwitchFs)) break;
-
     if (res.fits && cand.cols === 2) break;
   }
 
@@ -468,7 +499,12 @@ els.tabGrandparents.addEventListener("click", () => setView("grandparents"));
 els.tabPrint.addEventListener("click", () => setView("print"));
 els.tabPresets.addEventListener("click", () => setView("presets"));
 
-[els.searchInput, els.sortSelect].forEach(el => el.addEventListener("input", renderList));
+els.searchInput.addEventListener("input", renderList);
+els.sortSelect.addEventListener("change", () => {
+  state.sort = VALID_SORTS.has(els.sortSelect.value) ? els.sortSelect.value : "aisle_desc";
+  saveState();
+  renderList();
+});
 
 els.btnRestorePrevious.addEventListener("click", () => {
   if (!state.previousList) return;
@@ -577,6 +613,27 @@ els.btnPrint.addEventListener("click", () => {
   window.print();
 });
 
+els.savePresetForm.addEventListener("submit", e => {
+  e.preventDefault();
+  const name = els.presetNameInput.value.trim();
+  const scope = els.presetScopeSelect.value;
+  if (!name) return;
+
+  const entries = state.items
+    .filter(i => i.qty > 0 && (scope === "both" || i.section === scope))
+    .map(i => ({ id: i.id, qty: i.qty }));
+
+  state.presets.push({
+    id: `preset-${Date.now()}`,
+    name,
+    scope,
+    entries
+  });
+  saveState();
+  els.presetNameInput.value = "";
+  renderPresets();
+});
+
 applySettings();
-renderList();
+setView(activeSection);
 updateSummary();
