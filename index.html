@@ -49,11 +49,28 @@
     <div class="print-toolbar no-print">
       <label>
         Font min (pt):
-        <input id="minFontInput" type="number" step="0.5" min="3" max="12" value="5" />
+        <input id="minFontInput" type="number" step="0.5" min="2.5" max="12" value="5" />
       </label>
       <label>
         Font max (pt):
         <input id="maxFontInput" type="number" step="0.5" min="5" max="16" value="10.5" />
+      </label>
+      <label>
+        Spazio righe (mm):
+        <input id="rowGapInput" type="number" step="0.2" min="0" max="4" value="0.8" />
+      </label>
+      <label>
+        Marker:
+        <select id="markerSelect">
+          <option value="●">● Pieno</option>
+          <option value="○">○ Vuoto</option>
+          <option value="▸">▸ Freccetta</option>
+          <option value="▪">▪ Quadratino</option>
+          <option value="☐">☐ Checkbox</option>
+          <option value="–">– Trattino</option>
+          <option value="custom">Personalizzato...</option>
+        </select>
+        <input id="markerCustomInput" type="text" maxlength="4" placeholder="es. *" class="hidden" style="width:54px" />
       </label>
       <label>
         Colore Famiglia:
