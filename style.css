@@ -76,7 +76,7 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 }
 .add-grid {
   display: grid;
-  grid-template-columns: 2fr 90px 76px auto auto;
+  grid-template-columns: 2fr 100px 76px auto auto;
   gap: 8px;
   align-items: center;
   margin-top: 10px;
@@ -113,7 +113,6 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 
 .actions-row { display: flex; align-items: center; gap: 4px; }
 .icon-btn { width: 32px; height: 32px; padding: 0; font-size: 12px; font-weight: 700; }
-.icon-btn.active-bold { background: #2563eb; color: #fff; border-color: #2563eb; }
 
 .qty-box { display: flex; align-items: center; gap: 4px; }
 .qty-box button { width: 32px; height: 32px; padding: 0; font-size: 16px; }
@@ -159,7 +158,7 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
   top: calc(100% + 8px);
   left: 0;
   z-index: 40;
-  width: 270px;
+  width: 280px;
   background: #fff;
   border: 1px solid #d1d5db;
   border-radius: 12px;
@@ -172,6 +171,28 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 .settings-popover label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
 .settings-popover input[type="number"] { width: 74px; padding: 4px 6px; }
 .settings-popover select, .settings-popover input[type="text"] { width: 130px; padding: 4px 6px; border-radius: 6px; border: 1px solid #d1d5db; }
+
+.bold-manager {
+  max-width: 780px;
+  margin: 0 auto 12px;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  padding: 12px;
+}
+.bold-manager-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.bold-manager-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+}
 
 .sheet-wrapper {
   overflow-x: auto;
@@ -241,7 +262,7 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 
 @page { size: A4 portrait; margin: 6mm; }
 @media print {
-  .no-print, .topbar, .settings-popover { display: none !important; }
+  .no-print, .topbar, .settings-popover, .bold-manager { display: none !important; }
   body, .print-workspace, .sheet-wrapper {
     margin: 0;
     padding: 0;
