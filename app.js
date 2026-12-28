@@ -1,6 +1,6 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v5";
+const STORAGE_KEY = "spesa_a4_state_v6";
 
 const DEFAULT_SETTINGS = {
   minFont: 5,
@@ -9,7 +9,8 @@ const DEFAULT_SETTINGS = {
   markerMode: "●",
   markerCustom: "•",
   colorFamily: "#111827",
-  colorGrandparents: "#b91c1c"
+  colorGrandparents: "#b91c1c",
+  autoColumnsFamily: true
 };
 
 function escapeHTML(str) {
@@ -20,15 +21,22 @@ function escapeHTML(str) {
     .replaceAll('"', "&quot;");
 }
 
+function normalizeAisle(aisle) {
+  const n = parseInt(String(aisle ?? "0").trim(), 10);
+  return Number.isFinite(n) ? String(Math.max(0, n)) : "0";
+}
+
 function cloneItems(items) {
-  return (Array.isArray(items) ? items : []).map((it, idx) => ({
-    id: it.id || `item-${idx}`,
-    section: it.section === "grandparents" ? "grandparents" : "family",
-    aisle: String(it.aisle ?? "0"),
-    name: String(it.name ?? "").trim(),
-    qty: Number(it.qty) || 0,
-    bold: Boolean(it.bold)
-  }));
+  return (Array.isArray(items) ? items : [])
+    .filter(it => !String(it?.aisle ?? "").toUpperCase().includes("CASA") && !String(it?.aisle ?? "").toUpperCase().includes("CÀSA"))
+    .map((it, idx) => ({
+      id: it.id || `item-${idx}`,
+      section: it.section === "grandparents" ? "grandparents" : "family",
+      aisle: normalizeAisle(it.aisle),
+      name: String(it.name ?? "").trim(),
+      qty: Number(it.qty) || 0,
+      bold: Boolean(it.bold)
+    }));
 }
 
 function loadState() {
@@ -36,16 +44,18 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      return { items: fallbackItems, settings: Object.assign({}, DEFAULT_SETTINGS) };
+      return { items: fallbackItems, settings: Object.assign({}, DEFAULT_SETTINGS), presets: [], previousList: null };
     }
     const parsed = JSON.parse(raw);
     const savedItems = cloneItems(parsed.items);
     return {
       items: savedItems.length > 0 ? savedItems : fallbackItems,
-      settings: Object.assign({}, DEFAULT_SETTINGS, parsed.settings || {})
+      settings: Object.assign({}, DEFAULT_SETTINGS, parsed.settings || {}),
+      presets: Array.isArray(parsed.presets) ? parsed.presets : [],
+      previousList: Array.isArray(parsed.previousList) ? parsed.previousList : null
     };
   } catch {
-    return { items: fallbackItems, settings: Object.assign({}, DEFAULT_SETTINGS) };
+    return { items: fallbackItems, settings: Object.assign({}, DEFAULT_SETTINGS), presets: [], previousList: null };
   }
 }
 
@@ -55,23 +65,30 @@ let activeSection = "family";
 function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // ignora errori di quota/privacy
-  }
+  } catch {}
+}
+
+function snapshotCurrentList() {
+  state.previousList = state.items.map(i => ({ id: i.id, qty: i.qty }));
 }
 
 const els = {
   tabFamily: document.getElementById("tabFamily"),
   tabGrandparents: document.getElementById("tabGrandparents"),
   tabPrint: document.getElementById("tabPrint"),
+  tabPresets: document.getElementById("tabPresets"),
   viewCatalog: document.getElementById("viewCatalog"),
   viewPrint: document.getElementById("viewPrint"),
+  viewPresets: document.getElementById("viewPresets"),
   searchInput: document.getElementById("searchInput"),
   sortSelect: document.getElementById("sortSelect"),
+  btnRestorePrevious: document.getElementById("btnRestorePrevious"),
   btnResetSection: document.getElementById("btnResetSection"),
   addProductForm: document.getElementById("addProductForm"),
   productList: document.getElementById("productList"),
   summaryCounts: document.getElementById("summaryCounts"),
+  btnToggleSettings: document.getElementById("btnToggleSettings"),
+  settingsPopover: document.getElementById("settingsPopover"),
   minFontInput: document.getElementById("minFontInput"),
   maxFontInput: document.getElementById("maxFontInput"),
   rowGapInput: document.getElementById("rowGapInput"),
@@ -79,25 +96,27 @@ const els = {
   markerCustomInput: document.getElementById("markerCustomInput"),
   colorFamily: document.getElementById("colorFamily"),
   colorGrandparents: document.getElementById("colorGrandparents"),
+  autoColumnsFamily: document.getElementById("autoColumnsFamily"),
   btnAutoFit: document.getElementById("btnAutoFit"),
   btnPrint: document.getElementById("btnPrint"),
   a4Sheet: document.getElementById("a4Sheet"),
   colFamily: document.getElementById("colFamily"),
   colGrandparents: document.getElementById("colGrandparents"),
-  fitStatus: document.getElementById("fitStatus")
+  fitStatus: document.getElementById("fitStatus"),
+  savePresetForm: document.getElementById("savePresetForm"),
+  presetNameInput: document.getElementById("presetNameInput"),
+  presetScopeSelect: document.getElementById("presetScopeSelect"),
+  presetList: document.getElementById("presetList")
 };
 
 function aisleRank(aisle) {
-  const s = String(aisle).toUpperCase();
-  if (s.includes("CÀSA") || s.includes("CASA")) return 999;
-  const n = Number(aisle);
+  const n = parseInt(String(aisle), 10);
   return Number.isFinite(n) ? n : -1;
 }
 
 function getActiveMarker() {
   if (state.settings.markerMode === "custom") {
-    const custom = String(state.settings.markerCustom || "").trim();
-    return custom || "•";
+    return String(state.settings.markerCustom || "").trim() || "•";
   }
   return state.settings.markerMode || "●";
 }
@@ -114,6 +133,8 @@ function applySettings() {
   els.markerSelect.value = state.settings.markerMode;
   els.markerCustomInput.value = state.settings.markerCustom;
   els.markerCustomInput.classList.toggle("hidden", state.settings.markerMode !== "custom");
+  els.autoColumnsFamily.checked = Boolean(state.settings.autoColumnsFamily);
+  els.btnRestorePrevious.disabled = !state.previousList;
 }
 
 function updateSummary() {
@@ -126,14 +147,21 @@ function setView(mode) {
   els.tabFamily.classList.toggle("active", mode === "family");
   els.tabGrandparents.classList.toggle("active", mode === "grandparents");
   els.tabPrint.classList.toggle("active", mode === "print");
+  els.tabPresets.classList.toggle("active", mode === "presets");
+  els.settingsPopover.classList.add("hidden");
+
+  els.viewCatalog.classList.add("hidden");
+  els.viewPrint.classList.add("hidden");
+  els.viewPresets.classList.add("hidden");
 
   if (mode === "print") {
-    els.viewCatalog.classList.add("hidden");
     els.viewPrint.classList.remove("hidden");
     fitSheetToOnePage();
+  } else if (mode === "presets") {
+    els.viewPresets.classList.remove("hidden");
+    renderPresets();
   } else {
     activeSection = mode;
-    els.viewPrint.classList.add("hidden");
     els.viewCatalog.classList.remove("hidden");
     renderList();
   }
@@ -145,7 +173,7 @@ function renderList() {
 
   const list = state.items
     .filter(item => item.section === activeSection)
-    .filter(item => !q || item.name.toLowerCase().includes(q) || String(item.aisle).toLowerCase().includes(q))
+    .filter(item => !q || item.name.toLowerCase().includes(q) || String(item.aisle).includes(q))
     .sort((a, b) => {
       if (sort === "alpha") return a.name.localeCompare(b.name, "it");
       if (sort === "aisle_asc") return aisleRank(a.aisle) - aisleRank(b.aisle) || a.name.localeCompare(b.name, "it");
@@ -157,18 +185,7 @@ function renderList() {
   if (list.length === 0) {
     const empty = document.createElement("div");
     empty.className = "prod-row";
-    empty.innerHTML = `<span>Nessun prodotto trovato.</span>`;
-    const restoreBtn = document.createElement("button");
-    restoreBtn.type = "button";
-    restoreBtn.className = "secondary";
-    restoreBtn.textContent = "Ripristina catalogo";
-    restoreBtn.addEventListener("click", () => {
-      state.items = cloneItems(INITIAL_ITEMS);
-      saveState();
-      renderList();
-      updateSummary();
-    });
-    empty.appendChild(restoreBtn);
+    empty.innerHTML = `<span>Nessun prodotto in questa sezione.</span>`;
     els.productList.appendChild(empty);
     return;
   }
@@ -218,6 +235,19 @@ function renderList() {
       renderList();
     });
 
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "danger icon-btn";
+    delBtn.title = "Elimina prodotto";
+    delBtn.textContent = "🗑";
+    delBtn.addEventListener("click", () => {
+      if (!confirm(`Eliminare "${item.name}" da questa sezione?`)) return;
+      state.items = state.items.filter(i => i.id !== item.id);
+      saveState();
+      renderList();
+      updateSummary();
+    });
+
     const qtyBox = document.createElement("div");
     qtyBox.className = "qty-box";
     const minus = document.createElement("button");
@@ -236,7 +266,7 @@ function renderList() {
     input.addEventListener("change", () => { item.qty = Math.max(0, parseInt(input.value, 10) || 0); saveState(); renderList(); updateSummary(); });
 
     qtyBox.append(minus, input, plus);
-    actions.append(boldBtn, editBtn, qtyBox);
+    actions.append(boldBtn, editBtn, delBtn, qtyBox);
     row.append(main, actions);
     els.productList.appendChild(row);
   }
@@ -247,7 +277,7 @@ function buildSectionHTML(sectionKey) {
   const groups = new Map();
 
   for (const item of selected) {
-    const key = String(item.aisle);
+    const key = normalizeAisle(item.aisle);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(item);
   }
@@ -276,46 +306,145 @@ function buildSectionHTML(sectionKey) {
   return html;
 }
 
+function hasSheetOverflow() {
+  const famOver =
+    els.colFamily.scrollHeight > els.colFamily.clientHeight + 2 ||
+    els.colFamily.scrollWidth > els.colFamily.clientWidth + 2;
+  const nonOver =
+    els.colGrandparents.scrollHeight > els.colGrandparents.clientHeight + 2 ||
+    els.colGrandparents.scrollWidth > els.colGrandparents.clientWidth + 2;
+  return famOver || nonOver;
+}
+
 function fitSheetToOnePage() {
   els.colFamily.innerHTML = buildSectionHTML("family");
   els.colGrandparents.innerHTML = buildSectionHTML("grandparents");
 
   const minFs = Math.max(2.5, Number(state.settings.minFont) || 5);
   const maxFs = Math.max(minFs, Number(state.settings.maxFont) || 10.5);
+  const familyCount = state.items.filter(i => i.section === "family" && i.qty > 0).length;
 
-  let current = maxFs;
-  let overflow = true;
+  const colCandidates = state.settings.autoColumnsFamily
+    ? (familyCount <= 16 ? [1, 2] : [2, 1])
+    : [2];
 
-  for (let fs = maxFs; fs >= minFs; fs -= 0.25) {
-    current = fs;
-    els.a4Sheet.style.setProperty("--font-size-sheet", `${fs}pt`);
-    const hasOverflow =
-      els.colFamily.scrollHeight > els.colFamily.clientHeight + 1 ||
-      els.colGrandparents.scrollHeight > els.colGrandparents.clientHeight + 1;
-    if (!hasOverflow) {
-      overflow = false;
-      break;
+  let bestFs = minFs;
+  let bestCols = colCandidates[0];
+  let fitted = false;
+
+  for (const cols of colCandidates) {
+    els.a4Sheet.style.setProperty("--family-cols", String(cols));
+    for (let fs = maxFs; fs >= minFs; fs -= 0.25) {
+      els.a4Sheet.style.setProperty("--font-size-sheet", `${fs}pt`);
+      if (!hasSheetOverflow()) {
+        bestFs = fs;
+        bestCols = cols;
+        fitted = true;
+        break;
+      }
     }
+    if (fitted) break;
   }
 
-  els.fitStatus.textContent = overflow
-    ? `Attenzione: anche a ${minFs}pt c'è ancora overflow (abbassa il font min, riduci lo spazio righe o togli qualche voce).`
-    : `Adattato su 1 foglio A4 a ${current.toFixed(2)}pt.`;
+  els.a4Sheet.style.setProperty("--family-cols", String(bestCols));
+  els.a4Sheet.style.setProperty("--font-size-sheet", `${bestFs}pt`);
+
+  els.fitStatus.textContent = fitted
+    ? `1 foglio A4 · ${bestFs.toFixed(2)}pt · Famiglia su ${bestCols} ${bestCols === 1 ? "colonna" : "colonne"}.`
+    : `Overflow a ${minFs}pt (Famiglia su ${bestCols} col.): riduci font min, spazio righe o voci.`;
 }
 
+function renderPresets() {
+  els.presetList.innerHTML = "";
+  if (!state.presets.length) {
+    els.presetList.innerHTML = `<div class="preset-card"><span>Nessun preset salvato ancora.</span></div>`;
+    return;
+  }
+
+  for (const preset of state.presets) {
+    const card = document.createElement("div");
+    card.className = "preset-card";
+    card.innerHTML = `
+      <div>
+        <strong>${escapeHTML(preset.name)}</strong>
+        <div class="preset-meta">Ambito: ${preset.scope} · ${preset.entries.length} prodotti</div>
+      </div>
+    `;
+
+    const btns = document.createElement("div");
+    btns.className = "actions-row";
+
+    const applyBtn = document.createElement("button");
+    applyBtn.type = "button";
+    applyBtn.textContent = "Applica alla lista";
+    applyBtn.addEventListener("click", () => {
+      snapshotCurrentList();
+      if (preset.scope === "both") {
+        state.items.forEach(i => { i.qty = 0; });
+      } else {
+        state.items.forEach(i => { if (i.section === preset.scope) i.qty = 0; });
+      }
+      for (const entry of preset.entries) {
+        const target = state.items.find(i => i.id === entry.id);
+        if (target) target.qty = Math.max(1, Number(entry.qty) || 1);
+      }
+      saveState();
+      applySettings();
+      updateSummary();
+      alert(`Preset "${preset.name}" applicato.`);
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "danger";
+    delBtn.textContent = "Elimina";
+    delBtn.addEventListener("click", () => {
+      state.presets = state.presets.filter(p => p.id !== preset.id);
+      saveState();
+      renderPresets();
+    });
+
+    btns.append(applyBtn, delBtn);
+    card.appendChild(btns);
+    els.presetList.appendChild(card);
+  }
+}
+
+// Eventi
 els.tabFamily.addEventListener("click", () => setView("family"));
 els.tabGrandparents.addEventListener("click", () => setView("grandparents"));
 els.tabPrint.addEventListener("click", () => setView("print"));
+els.tabPresets.addEventListener("click", () => setView("presets"));
 
 [els.searchInput, els.sortSelect].forEach(el => el.addEventListener("input", renderList));
+
+els.btnRestorePrevious.addEventListener("click", () => {
+  if (!state.previousList) return;
+  const map = new Map(state.previousList.map(x => [x.id, x.qty]));
+  state.items.forEach(i => { i.qty = Number(map.get(i.id)) || 0; });
+  saveState();
+  renderList();
+  updateSummary();
+});
+
+els.btnResetSection.addEventListener("click", () => {
+  const label = activeSection === "family" ? "Famiglia" : "Nonni";
+  if (!confirm(`Azzerare tutte le quantità di ${label}?`)) return;
+  snapshotCurrentList();
+  state.items.forEach(i => { if (i.section === activeSection) i.qty = 0; });
+  saveState();
+  applySettings();
+  renderList();
+  updateSummary();
+});
 
 els.addProductForm.addEventListener("submit", e => {
   e.preventDefault();
   const name = document.getElementById("newName").value.trim().toUpperCase();
-  const aisle = document.getElementById("newAisle").value.trim().toUpperCase();
+  const aisle = normalizeAisle(document.getElementById("newAisle").value);
   const qty = Math.max(1, parseInt(document.getElementById("newQty").value, 10) || 1);
   const bold = document.getElementById("newBold").checked;
-  if (!name || !aisle) return;
+  if (!name) return;
 
   state.items.push({
     id: `custom-${activeSection}-${Date.now()}`,
@@ -327,18 +456,15 @@ els.addProductForm.addEventListener("submit", e => {
   });
   saveState();
   e.target.reset();
+  document.getElementById("newAisle").value = "4";
   document.getElementById("newQty").value = "1";
   renderList();
   updateSummary();
 });
 
-els.btnResetSection.addEventListener("click", () => {
-  const label = activeSection === "family" ? "Famiglia" : "Nonni";
-  if (!confirm(`Azzerare tutte le quantità di ${label}?`)) return;
-  state.items.forEach(i => { if (i.section === activeSection) i.qty = 0; });
-  saveState();
-  renderList();
-  updateSummary();
+els.btnToggleSettings.addEventListener("click", () => {
+  const open = els.settingsPopover.classList.toggle("hidden");
+  els.btnToggleSettings.setAttribute("aria-expanded", String(!open));
 });
 
 const onSettingsChange = () => {
@@ -349,6 +475,7 @@ const onSettingsChange = () => {
   state.settings.markerCustom = els.markerCustomInput.value;
   state.settings.colorFamily = els.colorFamily.value;
   state.settings.colorGrandparents = els.colorGrandparents.value;
+  state.settings.autoColumnsFamily = els.autoColumnsFamily.checked;
   saveState();
   applySettings();
   fitSheetToOnePage();
@@ -361,7 +488,8 @@ const onSettingsChange = () => {
   els.markerSelect,
   els.markerCustomInput,
   els.colorFamily,
-  els.colorGrandparents
+  els.colorGrandparents,
+  els.autoColumnsFamily
 ].forEach(el => {
   el.addEventListener("input", onSettingsChange);
   el.addEventListener("change", onSettingsChange);
@@ -369,8 +497,32 @@ const onSettingsChange = () => {
 
 els.btnAutoFit.addEventListener("click", fitSheetToOnePage);
 els.btnPrint.addEventListener("click", () => {
+  snapshotCurrentList();
+  saveState();
+  applySettings();
   fitSheetToOnePage();
   window.print();
+});
+
+els.savePresetForm.addEventListener("submit", e => {
+  e.preventDefault();
+  const name = els.presetNameInput.value.trim();
+  const scope = els.presetScopeSelect.value;
+  if (!name) return;
+
+  const entries = state.items
+    .filter(i => i.qty > 0 && (scope === "both" || i.section === scope))
+    .map(i => ({ id: i.id, qty: i.qty }));
+
+  state.presets.push({
+    id: `preset-${Date.now()}`,
+    name,
+    scope,
+    entries
+  });
+  saveState();
+  els.presetNameInput.value = "";
+  renderPresets();
 });
 
 applySettings();
