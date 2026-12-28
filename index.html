@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Lista Spesa A4 — Famiglia & Nonni</title>
+  <title>Lista Spesa A4</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -13,12 +13,13 @@
       <span id="summaryCounts">0 selezionati</span>
     </div>
     <nav class="tabs">
-      <button id="tabSelect" class="active" type="button">Selezione</button>
-      <button id="tabPrint" type="button">Foglio A4 / Stampa</button>
+      <button id="tabFamily" class="active" type="button">Famiglia</button>
+      <button id="tabGrandparents" type="button">Nonni</button>
+      <button id="tabPrint" type="button">Foglio A4</button>
     </nav>
   </header>
 
-  <main id="viewSelect" class="container no-print">
+  <main id="viewCatalog" class="container no-print">
     <section class="controls">
       <input id="searchInput" type="search" placeholder="Cerca prodotto..." />
       <select id="sortSelect">
@@ -27,24 +28,16 @@
         <option value="alpha">Alfabetico (A → Z)</option>
         <option value="selected">Selezionati prima</option>
       </select>
-      <select id="filterSection">
-        <option value="all">Mostra: Tutte le sezioni</option>
-        <option value="family">Solo Famiglia</option>
-        <option value="grandparents">Solo Nonni</option>
-      </select>
-      <button id="btnResetQty" type="button" class="secondary">Azzera quantità</button>
+      <button id="btnResetSection" type="button" class="secondary">Azzera sezione</button>
     </section>
 
     <details class="add-box">
-      <summary>+ Aggiungi nuovo prodotto (indipendente)</summary>
+      <summary>+ Aggiungi nuovo prodotto in questa sezione</summary>
       <form id="addProductForm" class="add-grid">
-        <select id="newSection">
-          <option value="family">Famiglia</option>
-          <option value="grandparents">Nonni</option>
-        </select>
-        <input id="newName" type="text" placeholder="Nome prodotto (es. PANE)" required />
+        <input id="newName" type="text" placeholder="Nome prodotto" required />
         <input id="newAisle" type="text" placeholder="Corsia (es. 4 o CÀSA)" value="4" required />
         <input id="newQty" type="number" min="1" value="1" />
+        <label class="check-inline"><input id="newBold" type="checkbox" /> Grassetto</label>
         <button type="submit">Salva</button>
       </form>
     </details>
@@ -56,19 +49,19 @@
     <div class="print-toolbar no-print">
       <label>
         Font min (pt):
-        <input id="minFontInput" type="number" step="0.5" min="4" max="12" value="5.5" />
+        <input id="minFontInput" type="number" step="0.5" min="3" max="12" value="5" />
       </label>
       <label>
         Font max (pt):
-        <input id="maxFontInput" type="number" step="0.5" min="6" max="16" value="10.5" />
-      </label>
-      <label>
-        Colore Nonni:
-        <input id="colorGrandparents" type="color" value="#b91c1c" />
+        <input id="maxFontInput" type="number" step="0.5" min="5" max="16" value="10.5" />
       </label>
       <label>
         Colore Famiglia:
         <input id="colorFamily" type="color" value="#111827" />
+      </label>
+      <label>
+        Colore Nonni:
+        <input id="colorGrandparents" type="color" value="#b91c1c" />
       </label>
       <button id="btnAutoFit" type="button" class="secondary">Ricalcola 1 foglio</button>
       <button id="btnPrint" type="button">Stampa / PDF</button>
@@ -76,8 +69,8 @@
 
     <div class="sheet-wrapper">
       <div id="a4Sheet" class="a4-sheet">
-        <div id="colGrandparents" class="col-section col-grandparents"></div>
         <div id="colFamily" class="col-section col-family"></div>
+        <div id="colGrandparents" class="col-section col-grandparents"></div>
       </div>
     </div>
     <p id="fitStatus" class="fit-status no-print"></p>
