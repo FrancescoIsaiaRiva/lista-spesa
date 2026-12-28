@@ -1,18 +1,19 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v1";
+const STORAGE_KEY = "spesa_a4_state_v2";
 
 const defaultState = {
-  items: INITIAL_ITEMS,
+  items: INITIAL_ITEMS.map(it => ({ ...it, bold: Boolean(it.bold) })),
   settings: {
-    minFont: 5.5,
+    minFont: 5,
     maxFont: 10.5,
-    colorGrandparents: "#b91c1c",
-    colorFamily: "#111827"
+    colorFamily: "#111827",
+    colorGrandparents: "#b91c1c"
   }
 };
 
 let state = loadState();
+let activeSection = "family"; // 'family' | 'grandparents'
 
 function loadState() {
   try {
@@ -20,7 +21,9 @@ function loadState() {
     if (!raw) return structuredClone(defaultState);
     const parsed = JSON.parse(raw);
     return {
-      items: Array.isArray(parsed.items) ? parsed.items : structuredClone(defaultState.items),
+      items: Array.isArray(parsed.items)
+        ? parsed.items.map(it => ({ ...it, bold: Boolean(it.bold) }))
+        : structuredClone(defaultState.items),
       settings: { ...defaultState.settings, ...(parsed.settings || {}) }
     };
   } catch {
@@ -33,40 +36,41 @@ function saveState() {
 }
 
 const els = {
-  tabSelect: document.getElementById("tabSelect"),
+  tabFamily: document.getElementById("tabFamily"),
+  tabGrandparents: document.getElementById("tabGrandparents"),
   tabPrint: document.getElementById("tabPrint"),
-  viewSelect: document.getElementById("viewSelect"),
+  viewCatalog: document.getElementById("viewCatalog"),
   viewPrint: document.getElementById("viewPrint"),
   searchInput: document.getElementById("searchInput"),
   sortSelect: document.getElementById("sortSelect"),
-  filterSection: document.getElementById("filterSection"),
+  btnResetSection: document.getElementById("btnResetSection"),
+  addProductForm: document.getElementById("addProductForm"),
   productList: document.getElementById("productList"),
   summaryCounts: document.getElementById("summaryCounts"),
-  addProductForm: document.getElementById("addProductForm"),
-  btnResetQty: document.getElementById("btnResetQty"),
   minFontInput: document.getElementById("minFontInput"),
   maxFontInput: document.getElementById("maxFontInput"),
-  colorGrandparents: document.getElementById("colorGrandparents"),
   colorFamily: document.getElementById("colorFamily"),
+  colorGrandparents: document.getElementById("colorGrandparents"),
   btnAutoFit: document.getElementById("btnAutoFit"),
   btnPrint: document.getElementById("btnPrint"),
   a4Sheet: document.getElementById("a4Sheet"),
-  colGrandparents: document.getElementById("colGrandparents"),
   colFamily: document.getElementById("colFamily"),
+  colGrandparents: document.getElementById("colGrandparents"),
   fitStatus: document.getElementById("fitStatus")
 };
 
 function aisleRank(aisle) {
-  if (String(aisle).toUpperCase().includes("CÀSA") || String(aisle).toUpperCase().includes("CASA")) return 999;
+  const s = String(aisle).toUpperCase();
+  if (s.includes("CÀSA") || s.includes("CASA")) return 999;
   const n = Number(aisle);
   return Number.isFinite(n) ? n : -1;
 }
 
-function applyColors() {
-  document.documentElement.style.setProperty("--color-grandparents", state.settings.colorGrandparents);
+function applySettings() {
   document.documentElement.style.setProperty("--color-family", state.settings.colorFamily);
-  els.colorGrandparents.value = state.settings.colorGrandparents;
+  document.documentElement.style.setProperty("--color-grandparents", state.settings.colorGrandparents);
   els.colorFamily.value = state.settings.colorFamily;
+  els.colorGrandparents.value = state.settings.colorGrandparents;
   els.minFontInput.value = state.settings.minFont;
   els.maxFontInput.value = state.settings.maxFont;
 }
@@ -77,23 +81,36 @@ function updateSummary() {
   els.summaryCounts.textContent = `${fam + non} selezionati (Famiglia: ${fam}, Nonni: ${non})`;
 }
 
+function setView(mode) {
+  els.tabFamily.classList.toggle("active", mode === "family");
+  els.tabGrandparents.classList.toggle("active", mode === "grandparents");
+  els.tabPrint.classList.toggle("active", mode === "print");
+
+  if (mode === "print") {
+    els.viewCatalog.classList.add("hidden");
+    els.viewPrint.classList.remove("hidden");
+    fitSheetToOnePage();
+  } else {
+    activeSection = mode;
+    els.viewPrint.classList.add("hidden");
+    els.viewCatalog.classList.remove("hidden");
+    renderList();
+  }
+}
+
 function renderList() {
   const q = els.searchInput.value.trim().toLowerCase();
-  const sec = els.filterSection.value;
   const sort = els.sortSelect.value;
 
-  let list = state.items.filter(item => {
-    if (sec !== "all" && item.section !== sec) return false;
-    if (q && !item.name.toLowerCase().includes(q) && !String(item.aisle).toLowerCase().includes(q)) return false;
-    return true;
-  });
-
-  list.sort((a, b) => {
-    if (sort === "alpha") return a.name.localeCompare(b.name, "it");
-    if (sort === "aisle_asc") return aisleRank(a.aisle) - aisleRank(b.aisle) || a.name.localeCompare(b.name, "it");
-    if (sort === "selected") return (b.qty > 0) - (a.qty > 0) || aisleRank(b.aisle) - aisleRank(a.aisle);
-    return aisleRank(b.aisle) - aisleRank(a.aisle) || a.name.localeCompare(b.name, "it");
-  });
+  const list = state.items
+    .filter(item => item.section === activeSection)
+    .filter(item => !q || item.name.toLowerCase().includes(q) || String(item.aisle).toLowerCase().includes(q))
+    .sort((a, b) => {
+      if (sort === "alpha") return a.name.localeCompare(b.name, "it");
+      if (sort === "aisle_asc") return aisleRank(a.aisle) - aisleRank(b.aisle) || a.name.localeCompare(b.name, "it");
+      if (sort === "selected") return (b.qty > 0) - (a.qty > 0) || aisleRank(b.aisle) - aisleRank(a.aisle);
+      return aisleRank(b.aisle) - aisleRank(a.aisle) || a.name.localeCompare(b.name, "it");
+    });
 
   els.productList.innerHTML = "";
   for (const item of list) {
@@ -103,9 +120,8 @@ function renderList() {
     const main = document.createElement("div");
     main.className = "prod-main";
     main.innerHTML = `
-      <span class="badge ${item.section}">${item.section === "grandparents" ? "NONNI" : "FAMIGLIA"}</span>
       <span class="aisle-tag">C.${item.aisle}</span>
-      <span class="prod-name">${item.name}</span>
+      <span class="prod-name ${item.bold ? "is-bold" : ""}">${item.name}</span>
     `;
     main.addEventListener("click", () => {
       item.qty = item.qty > 0 ? 0 : 1;
@@ -114,10 +130,24 @@ function renderList() {
       updateSummary();
     });
 
+    const actions = document.createElement("div");
+    actions.className = "actions-row";
+
+    const boldBtn = document.createElement("button");
+    boldBtn.type = "button";
+    boldBtn.className = `secondary icon-btn ${item.bold ? "active-bold" : ""}`;
+    boldBtn.title = "Grassetto (solo qui)";
+    boldBtn.textContent = "B";
+    boldBtn.addEventListener("click", () => {
+      item.bold = !item.bold;
+      saveState();
+      renderList();
+    });
+
     const editBtn = document.createElement("button");
     editBtn.type = "button";
     editBtn.className = "secondary icon-btn";
-    editBtn.title = "Rinomina solo in questa sezione";
+    editBtn.title = "Rinomina (solo qui)";
     editBtn.textContent = "✎";
     editBtn.addEventListener("click", () => {
       const nextName = prompt("Nuovo nome (solo in questa sezione):", item.name);
@@ -145,12 +175,13 @@ function renderList() {
     input.addEventListener("change", () => { item.qty = Math.max(0, parseInt(input.value, 10) || 0); saveState(); renderList(); updateSummary(); });
 
     qtyBox.append(minus, input, plus);
-    row.append(main, editBtn, qtyBox);
+    actions.append(boldBtn, editBtn, qtyBox);
+    row.append(main, actions);
     els.productList.appendChild(row);
   }
 }
 
-function buildSectionHTML(sectionKey, title) {
+function buildSectionHTML(sectionKey) {
   const selected = state.items.filter(i => i.section === sectionKey && i.qty > 0);
   const groups = new Map();
 
@@ -161,17 +192,20 @@ function buildSectionHTML(sectionKey, title) {
   }
 
   const sortedAisles = [...groups.keys()].sort((a, b) => aisleRank(b) - aisleRank(a));
-  let html = `<div class="aisle-title">${title}</div>`;
+  if (!sortedAisles.length) return "";
 
-  if (!sortedAisles.length) {
-    return html + `<div class="item-line"><span>—</span></div>`;
-  }
-
+  let html = "";
   for (const aisle of sortedAisles) {
     const items = groups.get(aisle).sort((a, b) => a.name.localeCompare(b.name, "it"));
     html += `<div class="aisle-block"><div class="aisle-title">CORSIA ${aisle}</div>`;
     for (const it of items) {
-      html += `<div class="item-line"><span>${it.name}</span><span class="item-qty">x${it.qty}</span></div>`;
+      const qtyLabel = it.qty > 1 ? `<span class="item-qty">x${it.qty}</span>` : "";
+      html += `
+        <div class="item-line">
+          <span class="item-name ${it.bold ? "is-bold" : ""}">${it.name}</span>
+          ${qtyLabel}
+        </div>
+      `;
     }
     html += `</div>`;
   }
@@ -179,10 +213,10 @@ function buildSectionHTML(sectionKey, title) {
 }
 
 function fitSheetToOnePage() {
-  els.colGrandparents.innerHTML = buildSectionHTML("grandparents", "NONNI");
-  els.colFamily.innerHTML = buildSectionHTML("family", "FAMIGLIA");
+  els.colFamily.innerHTML = buildSectionHTML("family");
+  els.colGrandparents.innerHTML = buildSectionHTML("grandparents");
 
-  const minFs = Math.max(3, Number(state.settings.minFont) || 5.5);
+  const minFs = Math.max(2.5, Number(state.settings.minFont) || 5);
   const maxFs = Math.max(minFs, Number(state.settings.maxFont) || 10.5);
 
   let current = maxFs;
@@ -192,8 +226,8 @@ function fitSheetToOnePage() {
     current = fs;
     els.a4Sheet.style.setProperty("--font-size-sheet", `${fs}pt`);
     const hasOverflow =
-      els.colGrandparents.scrollHeight > els.colGrandparents.clientHeight + 1 ||
-      els.colFamily.scrollHeight > els.colFamily.clientHeight + 1;
+      els.colFamily.scrollHeight > els.colFamily.clientHeight + 1 ||
+      els.colGrandparents.scrollHeight > els.colGrandparents.clientHeight + 1;
     if (!hasOverflow) {
       overflow = false;
       break;
@@ -201,42 +235,32 @@ function fitSheetToOnePage() {
   }
 
   els.fitStatus.textContent = overflow
-    ? `Attenzione: anche a ${minFs}pt c'è ancora overflow (riduci il font min o togli qualche voce).`
+    ? `Attenzione: anche a ${minFs}pt c'è ancora overflow (abbassa il font min o togli qualche voce).`
     : `Adattato su 1 foglio A4 a ${current.toFixed(2)}pt.`;
 }
 
 // Eventi
-els.tabSelect.addEventListener("click", () => {
-  els.tabSelect.classList.add("active");
-  els.tabPrint.classList.remove("active");
-  els.viewSelect.classList.remove("hidden");
-  els.viewPrint.classList.add("hidden");
-});
+els.tabFamily.addEventListener("click", () => setView("family"));
+els.tabGrandparents.addEventListener("click", () => setView("grandparents"));
+els.tabPrint.addEventListener("click", () => setView("print"));
 
-els.tabPrint.addEventListener("click", () => {
-  els.tabPrint.classList.add("active");
-  els.tabSelect.classList.remove("active");
-  els.viewPrint.classList.remove("hidden");
-  els.viewSelect.classList.add("hidden");
-  fitSheetToOnePage();
-});
-
-[els.searchInput, els.sortSelect, els.filterSection].forEach(el => el.addEventListener("input", renderList));
+[els.searchInput, els.sortSelect].forEach(el => el.addEventListener("input", renderList));
 
 els.addProductForm.addEventListener("submit", e => {
   e.preventDefault();
-  const section = document.getElementById("newSection").value;
   const name = document.getElementById("newName").value.trim().toUpperCase();
   const aisle = document.getElementById("newAisle").value.trim().toUpperCase();
   const qty = Math.max(1, parseInt(document.getElementById("newQty").value, 10) || 1);
+  const bold = document.getElementById("newBold").checked;
   if (!name || !aisle) return;
 
   state.items.push({
-    id: `custom-${Date.now()}`,
-    section,
+    id: `custom-${activeSection}-${Date.now()}`,
+    section: activeSection,
     aisle,
     name,
-    qty
+    qty,
+    bold
   });
   saveState();
   e.target.reset();
@@ -245,25 +269,26 @@ els.addProductForm.addEventListener("submit", e => {
   updateSummary();
 });
 
-els.btnResetQty.addEventListener("click", () => {
-  if (!confirm("Azzerare tutte le quantità selezionate?")) return;
-  state.items.forEach(i => { i.qty = 0; });
+els.btnResetSection.addEventListener("click", () => {
+  const label = activeSection === "family" ? "Famiglia" : "Nonni";
+  if (!confirm(`Azzerare tutte le quantità di ${label}?`)) return;
+  state.items.forEach(i => { if (i.section === activeSection) i.qty = 0; });
   saveState();
   renderList();
   updateSummary();
 });
 
 const onSettingsChange = () => {
-  state.settings.minFont = Number(els.minFontInput.value) || 4;
+  state.settings.minFont = Number(els.minFontInput.value) || 3;
   state.settings.maxFont = Number(els.maxFontInput.value) || 10.5;
-  state.settings.colorGrandparents = els.colorGrandparents.value;
   state.settings.colorFamily = els.colorFamily.value;
+  state.settings.colorGrandparents = els.colorGrandparents.value;
   saveState();
-  applyColors();
+  applySettings();
   fitSheetToOnePage();
 };
 
-[els.minFontInput, els.maxFontInput, els.colorGrandparents, els.colorFamily].forEach(el => {
+[els.minFontInput, els.maxFontInput, els.colorFamily, els.colorGrandparents].forEach(el => {
   el.addEventListener("input", onSettingsChange);
 });
 
@@ -274,6 +299,6 @@ els.btnPrint.addEventListener("click", () => {
 });
 
 // Init
-applyColors();
+applySettings();
 renderList();
 updateSummary();
