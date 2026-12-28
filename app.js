@@ -1,10 +1,11 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v6";
+const STORAGE_KEY = "spesa_a4_state_v7";
 
 const DEFAULT_SETTINGS = {
   minFont: 5,
   maxFont: 10.5,
+  colSwitchFont: 7.5,
   rowGap: 0.8,
   markerMode: "●",
   markerCustom: "•",
@@ -22,21 +23,21 @@ function escapeHTML(str) {
 }
 
 function normalizeAisle(aisle) {
-  const n = parseInt(String(aisle ?? "0").trim(), 10);
+  const raw = String(aisle ?? "0").trim().toUpperCase();
+  if (raw === "CÀSA" || raw === "CASA") return "CÀSA";
+  const n = parseInt(raw, 10);
   return Number.isFinite(n) ? String(Math.max(0, n)) : "0";
 }
 
 function cloneItems(items) {
-  return (Array.isArray(items) ? items : [])
-    .filter(it => !String(it?.aisle ?? "").toUpperCase().includes("CASA") && !String(it?.aisle ?? "").toUpperCase().includes("CÀSA"))
-    .map((it, idx) => ({
-      id: it.id || `item-${idx}`,
-      section: it.section === "grandparents" ? "grandparents" : "family",
-      aisle: normalizeAisle(it.aisle),
-      name: String(it.name ?? "").trim(),
-      qty: Number(it.qty) || 0,
-      bold: Boolean(it.bold)
-    }));
+  return (Array.isArray(items) ? items : []).map((it, idx) => ({
+    id: it.id || `item-${idx}`,
+    section: it.section === "grandparents" ? "grandparents" : "family",
+    aisle: normalizeAisle(it.aisle),
+    name: String(it.name ?? "").trim(),
+    qty: Number(it.qty) || 0,
+    bold: Boolean(it.bold)
+  }));
 }
 
 function loadState() {
@@ -91,12 +92,17 @@ const els = {
   settingsPopover: document.getElementById("settingsPopover"),
   minFontInput: document.getElementById("minFontInput"),
   maxFontInput: document.getElementById("maxFontInput"),
+  colSwitchFontInput: document.getElementById("colSwitchFontInput"),
   rowGapInput: document.getElementById("rowGapInput"),
   markerSelect: document.getElementById("markerSelect"),
   markerCustomInput: document.getElementById("markerCustomInput"),
   colorFamily: document.getElementById("colorFamily"),
   colorGrandparents: document.getElementById("colorGrandparents"),
   autoColumnsFamily: document.getElementById("autoColumnsFamily"),
+  btnManageBold: document.getElementById("btnManageBold"),
+  boldManager: document.getElementById("boldManager"),
+  btnCloseBoldManager: document.getElementById("btnCloseBoldManager"),
+  boldManagerList: document.getElementById("boldManagerList"),
   btnAutoFit: document.getElementById("btnAutoFit"),
   btnPrint: document.getElementById("btnPrint"),
   a4Sheet: document.getElementById("a4Sheet"),
@@ -110,8 +116,10 @@ const els = {
 };
 
 function aisleRank(aisle) {
-  const n = parseInt(String(aisle), 10);
-  return Number.isFinite(n) ? n : -1;
+  const s = String(aisle).toUpperCase();
+  if (s === "CÀSA" || s === "CASA") return -1; // In fondo dopo la 0, come nel docx
+  const n = parseInt(s, 10);
+  return Number.isFinite(n) ? n : -2;
 }
 
 function getActiveMarker() {
@@ -129,6 +137,7 @@ function applySettings() {
   els.colorGrandparents.value = state.settings.colorGrandparents;
   els.minFontInput.value = state.settings.minFont;
   els.maxFontInput.value = state.settings.maxFont;
+  els.colSwitchFontInput.value = state.settings.colSwitchFont;
   els.rowGapInput.value = state.settings.rowGap;
   els.markerSelect.value = state.settings.markerMode;
   els.markerCustomInput.value = state.settings.markerCustom;
@@ -149,6 +158,7 @@ function setView(mode) {
   els.tabPrint.classList.toggle("active", mode === "print");
   els.tabPresets.classList.toggle("active", mode === "presets");
   els.settingsPopover.classList.add("hidden");
+  els.boldManager.classList.add("hidden");
 
   els.viewCatalog.classList.add("hidden");
   els.viewPrint.classList.add("hidden");
@@ -173,7 +183,7 @@ function renderList() {
 
   const list = state.items
     .filter(item => item.section === activeSection)
-    .filter(item => !q || item.name.toLowerCase().includes(q) || String(item.aisle).includes(q))
+    .filter(item => !q || item.name.toLowerCase().includes(q) || String(item.aisle).toLowerCase().includes(q))
     .sort((a, b) => {
       if (sort === "alpha") return a.name.localeCompare(b.name, "it");
       if (sort === "aisle_asc") return aisleRank(a.aisle) - aisleRank(b.aisle) || a.name.localeCompare(b.name, "it");
@@ -183,10 +193,7 @@ function renderList() {
 
   els.productList.innerHTML = "";
   if (list.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "prod-row";
-    empty.innerHTML = `<span>Nessun prodotto in questa sezione.</span>`;
-    els.productList.appendChild(empty);
+    els.productList.innerHTML = `<div class="prod-row"><span>Nessun prodotto in questa sezione.</span></div>`;
     return;
   }
 
@@ -210,17 +217,6 @@ function renderList() {
 
     const actions = document.createElement("div");
     actions.className = "actions-row";
-
-    const boldBtn = document.createElement("button");
-    boldBtn.type = "button";
-    boldBtn.className = `secondary icon-btn ${item.bold ? "active-bold" : ""}`;
-    boldBtn.title = "Grassetto (solo qui)";
-    boldBtn.textContent = "B";
-    boldBtn.addEventListener("click", () => {
-      item.bold = !item.bold;
-      saveState();
-      renderList();
-    });
 
     const editBtn = document.createElement("button");
     editBtn.type = "button";
@@ -266,9 +262,32 @@ function renderList() {
     input.addEventListener("change", () => { item.qty = Math.max(0, parseInt(input.value, 10) || 0); saveState(); renderList(); updateSummary(); });
 
     qtyBox.append(minus, input, plus);
-    actions.append(boldBtn, editBtn, delBtn, qtyBox);
+    actions.append(editBtn, delBtn, qtyBox);
     row.append(main, actions);
     els.productList.appendChild(row);
+  }
+}
+
+function renderBoldManager() {
+  els.boldManagerList.innerHTML = "";
+  const sorted = [...state.items].sort((a, b) =>
+    a.section.localeCompare(b.section) || aisleRank(b.aisle) - aisleRank(a.aisle) || a.name.localeCompare(b.name, "it")
+  );
+  for (const item of sorted) {
+    const label = document.createElement("label");
+    label.className = "check-inline";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = Boolean(item.bold);
+    cb.addEventListener("change", () => {
+      item.bold = cb.checked;
+      saveState();
+      renderList();
+      fitSheetToOnePage();
+    });
+    const secTag = item.section === "grandparents" ? "N" : "F";
+    label.append(cb, document.createTextNode(`[${secTag} C.${item.aisle}] ${item.name}`));
+    els.boldManagerList.appendChild(label);
   }
 }
 
@@ -314,34 +333,56 @@ function hasSheetOverflow() {
   return sheetHeight > maxPagePx + 4 || famHorizOver || nonHorizOver;
 }
 
+function findMaxFittingFont(cols, maxFs, minFs) {
+  els.a4Sheet.style.setProperty("--family-cols", String(cols));
+  for (let fs = maxFs; fs >= minFs; fs -= 0.25) {
+    els.a4Sheet.style.setProperty("--font-size-sheet", `${fs}pt`);
+    if (!hasSheetOverflow()) return { fits: true, fs };
+  }
+  return { fits: false, fs: minFs };
+}
+
 function fitSheetToOnePage() {
   els.colFamily.innerHTML = buildSectionHTML("family");
   els.colGrandparents.innerHTML = buildSectionHTML("grandparents");
 
   const minFs = Math.max(1.5, Number(state.settings.minFont) || 5);
   const maxFs = Math.max(minFs, Number(state.settings.maxFont) || 10.5);
-  const familyCount = state.items.filter(i => i.section === "family" && i.qty > 0).length;
+  const switchFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.colSwitchFont) || 7.5));
 
-  const colCandidates = state.settings.autoColumnsFamily
-    ? (familyCount <= 16 ? [1, 2] : [2, 1])
-    : [2];
-
+  let bestCols = state.settings.autoColumnsFamily ? 1 : 2;
   let bestFs = minFs;
-  let bestCols = colCandidates[colCandidates.length - 1];
   let fitted = false;
 
-  for (const cols of colCandidates) {
-    els.a4Sheet.style.setProperty("--family-cols", String(cols));
-    for (let fs = maxFs; fs >= minFs; fs -= 0.25) {
-      els.a4Sheet.style.setProperty("--font-size-sheet", `${fs}pt`);
-      if (!hasSheetOverflow()) {
-        bestFs = fs;
-        bestCols = cols;
+  if (!state.settings.autoColumnsFamily) {
+    const res2 = findMaxFittingFont(2, maxFs, minFs);
+    bestCols = 2;
+    bestFs = res2.fs;
+    fitted = res2.fits;
+  } else {
+    // Prova prima 1 colonna larga, ma solo se resta >= colSwitchFont
+    const res1 = findMaxFittingFont(1, maxFs, minFs);
+    if (res1.fits && res1.fs >= switchFs) {
+      bestCols = 1;
+      bestFs = res1.fs;
+      fitted = true;
+    } else {
+      // Altrimenti passa subito a 2 colonne per preservare il font
+      const res2 = findMaxFittingFont(2, maxFs, minFs);
+      if (res2.fits) {
+        bestCols = 2;
+        bestFs = res2.fs;
         fitted = true;
-        break;
+      } else if (res1.fits) {
+        bestCols = 1;
+        bestFs = res1.fs;
+        fitted = true;
+      } else {
+        bestCols = 2;
+        bestFs = minFs;
+        fitted = false;
       }
     }
-    if (fitted) break;
   }
 
   els.a4Sheet.style.setProperty("--family-cols", String(bestCols));
@@ -350,7 +391,7 @@ function fitSheetToOnePage() {
   const totalSelected = state.items.filter(i => i.qty > 0).length;
   els.fitStatus.textContent = fitted
     ? `Tutti i ${totalSelected} prodotti su 1 foglio A4 · ${bestFs.toFixed(2)}pt · Famiglia su ${bestCols} ${bestCols === 1 ? "colonna" : "colonne"}.`
-    : `Tutti i ${totalSelected} prodotti inclusi (nessuno nascosto), ma a ${minFs}pt sfora 1 foglio A4: abbassa "Font min" o "Spazio righe" nelle impostazioni.`;
+    : `Tutti i ${totalSelected} prodotti inclusi, ma a ${minFs}pt sfora 1 foglio A4: abbassa "Font min" o "Spazio righe".`;
 }
 
 function renderPresets() {
@@ -428,7 +469,7 @@ els.btnRestorePrevious.addEventListener("click", () => {
 
 els.btnResetSection.addEventListener("click", () => {
   const label = activeSection === "family" ? "Famiglia" : "Nonni";
-  if (!confirm(`Azzerare tutte le quantità di ${label}?`)) return;
+  if (!confirm(`Azzerare tutte le quantità di ${label}? (Il grassetto resta salvato)`)) return;
   snapshotCurrentList();
   state.items.forEach(i => { if (i.section === activeSection) i.qty = 0; });
   saveState();
@@ -466,9 +507,20 @@ els.btnToggleSettings.addEventListener("click", () => {
   els.btnToggleSettings.setAttribute("aria-expanded", String(!open));
 });
 
+els.btnManageBold.addEventListener("click", () => {
+  els.settingsPopover.classList.add("hidden");
+  els.boldManager.classList.remove("hidden");
+  renderBoldManager();
+});
+
+els.btnCloseBoldManager.addEventListener("click", () => {
+  els.boldManager.classList.add("hidden");
+});
+
 const onSettingsChange = () => {
   state.settings.minFont = Number(els.minFontInput.value) || 1.5;
   state.settings.maxFont = Number(els.maxFontInput.value) || 10.5;
+  state.settings.colSwitchFont = Number(els.colSwitchFontInput.value) || 7.5;
   state.settings.rowGap = Math.max(0, Number(els.rowGapInput.value) || 0);
   state.settings.markerMode = els.markerSelect.value;
   state.settings.markerCustom = els.markerCustomInput.value;
@@ -483,6 +535,7 @@ const onSettingsChange = () => {
 [
   els.minFontInput,
   els.maxFontInput,
+  els.colSwitchFontInput,
   els.rowGapInput,
   els.markerSelect,
   els.markerCustomInput,
