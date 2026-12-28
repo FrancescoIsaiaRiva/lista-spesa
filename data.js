@@ -1,16 +1,13 @@
-// Sezioni indipendenti: 'family' (colonne 1-2 a sinistra) e 'grandparents' (colonna 3 a destra)
+// Sezioni indipendenti (solo corsie numeriche 11 -> 0, nessuna corsia CASA)
 export const INITIAL_ITEMS = [
-  // FAMIGLIA (colonna sinistra del tuo docx)
+  // FAMIGLIA
   { id: "f-001", section: "family", aisle: "11", name: "CRECHÈR INTEGRÀI", qty: 0, bold: false },
   { id: "f-002", section: "family", aisle: "11", name: "TURTA", qty: 0, bold: false },
-
   { id: "f-003", section: "family", aisle: "10", name: "PLATESSA", qty: 0, bold: false },
   { id: "f-004", section: "family", aisle: "10", name: "MERLUZZO-NASELLO", qty: 0, bold: false },
   { id: "f-005", section: "family", aisle: "10", name: "ACQUA", qty: 0, bold: false },
-
   { id: "f-006", section: "family", aisle: "9", name: "CROCHETTE", qty: 0, bold: false },
   { id: "f-007", section: "family", aisle: "9", name: "CARNE GATTI", qty: 0, bold: false },
-
   { id: "f-008", section: "family", aisle: "8", name: "GUANTI MONOUSO GRANDI", qty: 0, bold: false },
   { id: "f-009", section: "family", aisle: "8", name: "CATTURA POLVERE", qty: 0, bold: false },
   { id: "f-010", section: "family", aisle: "8", name: "CATTURA COLORI", qty: 0, bold: false },
@@ -34,7 +31,6 @@ export const INITIAL_ITEMS = [
   { id: "f-028", section: "family", aisle: "8", name: "DETERGENTE PARQUETE", qty: 0, bold: false },
   { id: "f-029", section: "family", aisle: "8", name: "CARTA ALLUMINIO", qty: 0, bold: false },
   { id: "f-030", section: "family", aisle: "8", name: "PELLICOLA", qty: 0, bold: false },
-
   { id: "f-031", section: "family", aisle: "7", name: "FAZZOLETTI CARTA", qty: 0, bold: false },
   { id: "f-032", section: "family", aisle: "7", name: "VELINE", qty: 0, bold: false },
   { id: "f-033", section: "family", aisle: "7", name: "ALCOL DISINFETTANTE", qty: 0, bold: false },
@@ -58,12 +54,10 @@ export const INITIAL_ITEMS = [
   { id: "f-051", section: "family", aisle: "7", name: "FILO INTERDENTALE", qty: 0, bold: false },
   { id: "f-052", section: "family", aisle: "7", name: "DENTIFRICIO", qty: 0, bold: false },
   { id: "f-053", section: "family", aisle: "7", name: "COLLUTTORIO", qty: 0, bold: false },
-
   { id: "f-054", section: "family", aisle: "6", name: "CARTA IGIENICA", qty: 0, bold: false },
   { id: "f-055", section: "family", aisle: "6", name: "CARTA CÀ", qty: 0, bold: false },
   { id: "f-056", section: "family", aisle: "6", name: "TÖT PANCARTA", qty: 0, bold: false },
   { id: "f-057", section: "family", aisle: "6", name: "TOVAGLIOLI", qty: 0, bold: false },
-
   { id: "f-058", section: "family", aisle: "4", name: "ÖLE EXTRAV DE ÜLÌA", qty: 0, bold: false },
   { id: "f-059", section: "family", aisle: "4", name: "RISO", qty: 0, bold: false },
   { id: "f-060", section: "family", aisle: "4", name: "RIS INTEGRÀL", qty: 0, bold: false },
@@ -89,12 +83,10 @@ export const INITIAL_ITEMS = [
   { id: "f-080", section: "family", aisle: "4", name: "FARINA TIPO 2", qty: 0, bold: false },
   { id: "f-081", section: "family", aisle: "4", name: "PÜRÉ", qty: 0, bold: false },
   { id: "f-082", section: "family", aisle: "4", name: "FARINA PER POLÈNTA VALSÜGANA", qty: 0, bold: false },
-
   { id: "f-083", section: "family", aisle: "3", name: "PASTA", qty: 0, bold: false },
   { id: "f-084", section: "family", aisle: "3", name: "PISÒCHER", qty: 0, bold: false },
   { id: "f-085", section: "family", aisle: "3", name: "CIOCOLÀT CACAO 100%", qty: 0, bold: false },
   { id: "f-086", section: "family", aisle: "3", name: "CIOCOLÀT PER FRANS", qty: 0, bold: false },
-
   { id: "f-087", section: "family", aisle: "2", name: "BISCÒCC PER STÖDE", qty: 0, bold: false },
   { id: "f-088", section: "family", aisle: "2", name: "MARMELADA DE MIRTÌI", qty: 0, bold: false },
   { id: "f-089", section: "family", aisle: "2", name: "MARMELADA DE ARÀNS AMÀR", qty: 0, bold: false },
@@ -109,7 +101,6 @@ export const INITIAL_ITEMS = [
   { id: "f-098", section: "family", aisle: "2", name: "LIQUIRIZIA", qty: 0, bold: false },
   { id: "f-099", section: "family", aisle: "2", name: "FINOCCHIO", qty: 0, bold: false },
   { id: "f-100", section: "family", aisle: "2", name: "SÖCHER", qty: 0, bold: false },
-
   { id: "f-101", section: "family", aisle: "1", name: "LÀC", qty: 0, bold: false },
   { id: "f-102", section: "family", aisle: "1", name: "LÀC DE SOIA", qty: 0, bold: false },
   { id: "f-103", section: "family", aisle: "1", name: "LÀC DE ÉNA", qty: 0, bold: false },
@@ -119,7 +110,6 @@ export const INITIAL_ITEMS = [
   { id: "f-107", section: "family", aisle: "1", name: "KEFIR", qty: 0, bold: false },
   { id: "f-108", section: "family", aisle: "1", name: "SKIR", qty: 0, bold: false },
   { id: "f-109", section: "family", aisle: "1", name: "GORGONZÖLA", qty: 0, bold: false },
-
   { id: "f-110", section: "family", aisle: "0", name: "TRAMEZÌ", qty: 0, bold: false },
   { id: "f-111", section: "family", aisle: "0", name: "NUSS", qty: 0, bold: false },
   { id: "f-112", section: "family", aisle: "0", name: "GALETÌNE", qty: 0, bold: false },
@@ -143,15 +133,11 @@ export const INITIAL_ITEMS = [
   { id: "f-130", section: "family", aisle: "0", name: "SOMÉSA DE LÌ", qty: 0, bold: false },
   { id: "f-131", section: "family", aisle: "0", name: "SOMÉSA DE SÖCA", qty: 0, bold: false },
 
-  { id: "f-132", section: "family", aisle: "CÀSA", name: "BATERIE AA", qty: 0, bold: false },
-  { id: "f-133", section: "family", aisle: "CÀSA", name: "BATERIE AAA", qty: 0, bold: false },
-
-  // NONNI (colonna destra del tuo docx)
+  // NONNI
   { id: "n-001", section: "grandparents", aisle: "10", name: "PLATESSA", qty: 0, bold: false },
   { id: "n-002", section: "grandparents", aisle: "10", name: "GELATI", qty: 0, bold: false },
   { id: "n-003", section: "grandparents", aisle: "10", name: "AQUA PICÈNA", qty: 0, bold: false },
   { id: "n-004", section: "grandparents", aisle: "10", name: "AQUA GRANDA", qty: 0, bold: false },
-
   { id: "n-005", section: "grandparents", aisle: "8", name: "SPUGNE PIATTE", qty: 0, bold: false },
   { id: "n-006", section: "grandparents", aisle: "8", name: "SPUGNE ABRASIVE", qty: 0, bold: false },
   { id: "n-007", section: "grandparents", aisle: "8", name: "CIF CREMA", qty: 0, bold: false },
@@ -164,7 +150,6 @@ export const INITIAL_ITEMS = [
   { id: "n-014", section: "grandparents", aisle: "8", name: "DETERSIVO LIQUIDO PIATTI", qty: 0, bold: false },
   { id: "n-015", section: "grandparents", aisle: "8", name: "RICARICA DETERSIVO LIQUIDO PIATTI", qty: 0, bold: false },
   { id: "n-016", section: "grandparents", aisle: "8", name: "RICARICA SGRASADUR", qty: 0, bold: false },
-
   { id: "n-017", section: "grandparents", aisle: "7", name: "FAZZOLETTI CARTA", qty: 0, bold: false },
   { id: "n-018", section: "grandparents", aisle: "7", name: "VELINE", qty: 0, bold: false },
   { id: "n-019", section: "grandparents", aisle: "7", name: "COTON-FIOC", qty: 0, bold: false },
@@ -180,16 +165,13 @@ export const INITIAL_ITEMS = [
   { id: "n-029", section: "grandparents", aisle: "7", name: "SPAZULÌ", qty: 0, bold: false },
   { id: "n-030", section: "grandparents", aisle: "7", name: "DENTIFRIS", qty: 0, bold: false },
   { id: "n-031", section: "grandparents", aisle: "7", name: "COLONIA BREZEE BEIGE", qty: 0, bold: false },
-
   { id: "n-032", section: "grandparents", aisle: "6", name: "CARTA IGIENICA", qty: 0, bold: false },
   { id: "n-033", section: "grandparents", aisle: "6", name: "CARTA CÀ", qty: 0, bold: false },
   { id: "n-034", section: "grandparents", aisle: "6", name: "TÖT PANCARTA", qty: 0, bold: false },
   { id: "n-035", section: "grandparents", aisle: "6", name: "PANULÌ ÉRCC", qty: 0, bold: false },
   { id: "n-036", section: "grandparents", aisle: "6", name: "PANULÌ VIÖLA", qty: 0, bold: false },
   { id: "n-037", section: "grandparents", aisle: "6", name: "OMOGENEIZÀCC", qty: 0, bold: false },
-
   { id: "n-038", section: "grandparents", aisle: "5", name: "BIRA", qty: 0, bold: false },
-
   { id: "n-039", section: "grandparents", aisle: "4", name: "SUGO", qty: 0, bold: false },
   { id: "n-040", section: "grandparents", aisle: "4", name: "PESTO", qty: 0, bold: false },
   { id: "n-041", section: "grandparents", aisle: "4", name: "PUMUDURÌ DATERÌ MUTTI", qty: 0, bold: false },
@@ -205,7 +187,6 @@ export const INITIAL_ITEMS = [
   { id: "n-051", section: "grandparents", aisle: "4", name: "TACOLE", qty: 0, bold: false },
   { id: "n-052", section: "grandparents", aisle: "4", name: "ÖLE EXTRAV DE ÜLÌA", qty: 0, bold: false },
   { id: "n-053", section: "grandparents", aisle: "4", name: "BRÖT VEGETÀL GRANÜLÀR", qty: 0, bold: false },
-
   { id: "n-054", section: "grandparents", aisle: "3", name: "CIOCCOLÀT AMAR", qty: 0, bold: false },
   { id: "n-055", section: "grandparents", aisle: "3", name: "CARAMÈLE ERDE", qty: 0, bold: false },
   { id: "n-056", section: "grandparents", aisle: "3", name: "CARAMÈLE GIALDE", qty: 0, bold: false },
@@ -213,20 +194,17 @@ export const INITIAL_ITEMS = [
   { id: "n-058", section: "grandparents", aisle: "3", name: "CARAMÈLE LILLA", qty: 0, bold: false },
   { id: "n-059", section: "grandparents", aisle: "3", name: "CARAMÈLE BLÖ", qty: 0, bold: false },
   { id: "n-060", section: "grandparents", aisle: "3", name: "PASTA SÖCIA", qty: 0, bold: false },
-
   { id: "n-061", section: "grandparents", aisle: "2", name: "THE INFRÈ", qty: 0, bold: false },
   { id: "n-062", section: "grandparents", aisle: "2", name: "CAMAMÈLA FILTROFIUR BONOMELLI", qty: 0, bold: false },
   { id: "n-063", section: "grandparents", aisle: "2", name: "SÖCHÈR DDE CÀNA INTEGRÀL", qty: 0, bold: false },
   { id: "n-064", section: "grandparents", aisle: "2", name: "MARMELÀDA", qty: 0, bold: false },
   { id: "n-065", section: "grandparents", aisle: "2", name: "BISCÒCC ÉNA E RÌS", qty: 0, bold: false },
   { id: "n-066", section: "grandparents", aisle: "2", name: "AMARÈCC", qty: 0, bold: false },
-
   { id: "n-067", section: "grandparents", aisle: "1", name: "LATTE AVENA", qty: 0, bold: false },
   { id: "n-068", section: "grandparents", aisle: "1", name: "YOGURT BIANCH INTRÉCH VIPITENO", qty: 0, bold: false },
   { id: "n-069", section: "grandparents", aisle: "1", name: "FÈTE BISCOTADE INTEGRÀI", qty: 0, bold: false },
   { id: "n-070", section: "grandparents", aisle: "1", name: "FÈTE BISCOTADE AL MÀLT", qty: 0, bold: false },
   { id: "n-071", section: "grandparents", aisle: "1", name: "GORGONZÖLA", qty: 0, bold: false },
-
   { id: "n-072", section: "grandparents", aisle: "0", name: "TRAMEZÌ", qty: 0, bold: false },
   { id: "n-073", section: "grandparents", aisle: "0", name: "NUSS", qty: 0, bold: false },
   { id: "n-074", section: "grandparents", aisle: "0", name: "KIWI", qty: 0, bold: false },
