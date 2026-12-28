@@ -263,35 +263,76 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 
 .fit-status { text-align: center; font-size: 13px; color: #374151; margin-top: 8px; }
 
-@page { size: A4 portrait; margin: 6mm; }
+@page {
+  size: A4 portrait;
+  margin: 5mm;
+}
+
 @media print {
-  .no-print, .topbar, .settings-popover, .bold-manager { display: none !important; }
-  html, body, .print-workspace, .sheet-wrapper {
-    width: 100%;
+  .no-print,
+  .topbar,
+  .settings-popover,
+  .bold-manager,
+  .fit-status {
+    display: none !important;
+  }
+
+  html,
+  body {
+    width: 200mm !important;
+    height: 287mm !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #fff !important;
-    overflow: visible !important;
+    overflow: hidden !important;
   }
+
+  .print-workspace,
+  .sheet-wrapper {
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    display: block !important;
+  }
+
   .a4-sheet {
     box-shadow: none !important;
-    width: 100% !important;
-    min-height: auto !important;
-    height: auto !important;
+    width: 200mm !important;
+    min-height: 0 !important;
+    height: 287mm !important;
+    max-height: 287mm !important;
     padding: 0 !important;
+    margin: 0 !important;
     display: grid !important;
     grid-template-columns: var(--sheet-cols) !important;
     gap: var(--box-gap) !important;
     font-size: var(--font-size-sheet) !important;
-    overflow: visible !important;
+    line-height: 1.14 !important;
+    overflow: hidden !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    transform: scale(var(--print-scale, 1));
+    transform-origin: top left;
   }
+
   .col-section {
     border-color: #cbd5e1 !important;
     padding: var(--box-padding) !important;
-    overflow: visible !important;
+    height: 100% !important;
+    overflow: hidden !important;
+    break-inside: avoid !important;
   }
+
   .col-family {
     column-count: var(--family-cols) !important;
     column-gap: var(--box-gap) !important;
+  }
+
+  .aisle-block,
+  .item-line {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 }
