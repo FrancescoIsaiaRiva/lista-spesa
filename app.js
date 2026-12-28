@@ -1,6 +1,6 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v10";
+const STORAGE_KEY = "spesa_a4_state_v11";
 
 const DEFAULT_SETTINGS = {
   minFont: 5,
@@ -143,17 +143,6 @@ const els = {
   presetScopeSelect: document.getElementById("presetScopeSelect"),
   presetList: document.getElementById("presetList")
 };
-
-const mmProbe = document.createElement("div");
-mmProbe.style.cssText = "position:fixed;left:-9999px;top:-9999px;width:1mm;height:285mm;visibility:hidden;pointer-events:none;";
-document.body.appendChild(mmProbe);
-
-function getMaxSheetHeightPx() {
-  const rectWidth = els.a4Sheet.getBoundingClientRect().width;
-  if (rectWidth > 50) return rectWidth * (285 / 198);
-  const h = mmProbe.getBoundingClientRect().height;
-  return h > 100 ? h : 1077;
-}
 
 function aisleRank(aisle) {
   const s = String(aisle).toUpperCase();
@@ -374,35 +363,12 @@ function buildSectionHTML(sectionKey) {
   return html;
 }
 
-function hasColumnOverflow(colEl, maxHeightPx) {
-  if (!colEl || !colEl.innerHTML.trim()) return false;
-  const heightOver = colEl.scrollHeight > maxHeightPx + 6;
-  const widthOver = colEl.scrollWidth > colEl.clientWidth + 4;
-  return heightOver || widthOver;
-}
-
-function hasSheetOverflow() {
-  const maxPagePx = getMaxSheetHeightPx();
-  const sheetOver = els.a4Sheet.scrollHeight > maxPagePx + 8;
-  return (
-    sheetOver ||
-    hasColumnOverflow(els.colFamily, maxPagePx) ||
-    hasColumnOverflow(els.colGrandparents, maxPagePx)
-  );
-}
-
-function findMaxFittingFont(sheetCols, familyCols, maxFs, minFs) {
-  els.a4Sheet.style.setProperty("--sheet-cols", sheetCols);
-  els.a4Sheet.style.setProperty("--family-cols", String(familyCols));
-  void els.a4Sheet.offsetWidth;
-  void els.a4Sheet.offsetHeight;
-
-  for (let fs = maxFs; fs >= minFs; fs -= 0.25) {
-    els.a4Sheet.style.setProperty("--font-size-sheet", `${fs}pt`);
-    void els.a4Sheet.offsetHeight;
-    if (!hasSheetOverflow()) return { fits: true, fs };
-  }
-  return { fits: false, fs: minFs };
+function getSectionStats(sectionKey) {
+  const selected = state.items.filter(i => i.section === sectionKey && i.qty > 0);
+  const aisles = new Set(selected.map(i => normalizeAisle(i.aisle)));
+  const longLines = selected.filter(i => i.name.length > 26).length;
+  const units = selected.length + aisles.size * 1.8 + longLines * 0.6;
+  return { count: selected.length, aisles: aisles.size, units };
 }
 
 function fitSheetToOnePage() {
@@ -413,53 +379,53 @@ function fitSheetToOnePage() {
   const maxFs = Math.max(minFs, Number(state.settings.maxFont) || 10.5);
   const splitFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.splitFont) || 7.5));
   const colSwitchFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.colSwitchFont) || 6.5));
-  const totalSelected = state.items.filter(i => i.qty > 0).length;
-  const familySelected = state.items.filter(i => i.section === "family" && i.qty > 0).length;
+
+  const fam = getSectionStats("family");
+  const non = getSectionStats("grandparents");
+  const totalSelected = fam.count + non.count;
+
+  const rowPitchPt = maxFs + (Number(state.settings.rowGap) || 0) * 1.6;
+  const usableUnitsPerCol = Math.max(12, (275 * 2.83) / Math.max(6, rowPitchPt));
+
+  let ratio = "1fr 1fr";
+  let ratioLabel = "50/50";
+  let familyCols = 1;
+
+  const maxUnitsHalf = Math.max(fam.units, non.units);
+  let fs = Math.min(maxFs, Math.max(minFs, (275 * 2.83) / Math.max(1, maxUnitsHalf * 1.55)));
 
   if (!state.settings.autoSplitRatio) {
-    let res = findMaxFittingFont("1fr 1fr", 1, maxFs, minFs);
-    let cols = 1;
-    if (state.settings.autoColumnsFamily && (!res.fits || res.fs < colSwitchFs) && familySelected > 1) {
-      const res2 = findMaxFittingFont("1fr 1fr", 2, maxFs, minFs);
-      if (res2.fs >= res.fs || !res.fits) {
-        res = res2;
-        cols = 2;
-      }
+    ratio = "1fr 1fr";
+    ratioLabel = "50/50";
+    if (state.settings.autoColumnsFamily && fam.units > usableUnitsPerCol * 0.85) {
+      familyCols = 2;
+      fs = Math.min(maxFs, Math.max(minFs, fs * 1.25));
     }
-    els.a4Sheet.style.setProperty("--sheet-cols", "1fr 1fr");
-    els.a4Sheet.style.setProperty("--family-cols", String(cols));
-    els.a4Sheet.style.setProperty("--font-size-sheet", `${res.fs}pt`);
-    els.fitStatus.textContent = `Tutti i ${totalSelected} prodotti su 1 A4 · ${res.fs.toFixed(2)}pt · Riquadri 50/50 · Famiglia ${cols} col.`;
-    return;
+  } else {
+    if (fs < splitFs && fam.units >= non.units) {
+      ratio = "2fr 1fr";
+      ratioLabel = "2/3-1/3";
+      const famUnits23 = fam.units * 0.72;
+      const nonUnits13 = non.units * 1.45;
+      fs = Math.min(maxFs, Math.max(minFs, (275 * 2.83) / Math.max(1, Math.max(famUnits23, nonUnits13) * 1.55)));
+    }
+
+    if (state.settings.autoColumnsFamily && fs < colSwitchFs && fam.count >= 8) {
+      ratio = "2fr 1fr";
+      ratioLabel = "2/3-1/3";
+      familyCols = 2;
+      const famUnits2Col = fam.units * 0.45;
+      const nonUnits13 = non.units * 1.45;
+      fs = Math.min(maxFs, Math.max(minFs, (275 * 2.83) / Math.max(1, Math.max(famUnits2Col, nonUnits13) * 1.55)));
+    }
   }
 
-  const candidates = [
-    { ratio: "1fr 1fr", label: "50/50", cols: 1 },
-    { ratio: "2fr 1fr", label: "2/3-1/3", cols: 1 }
-  ];
-  if (state.settings.autoColumnsFamily) {
-    candidates.push({ ratio: "1fr 1fr", label: "50/50", cols: 2 });
-    candidates.push({ ratio: "2fr 1fr", label: "2/3-1/3", cols: 2 });
-  }
+  els.a4Sheet.style.setProperty("--sheet-cols", ratio);
+  els.a4Sheet.style.setProperty("--family-cols", String(familyCols));
+  els.a4Sheet.style.setProperty("--font-size-sheet", `${fs.toFixed(2)}pt`);
 
-  let chosen = { ratio: "1fr 1fr", label: "50/50", cols: 1, fs: minFs, fits: false };
-
-  for (const cand of candidates) {
-    const res = findMaxFittingFont(cand.ratio, cand.cols, maxFs, minFs);
-    chosen = { ...cand, fs: res.fs, fits: res.fits };
-
-    if (res.fits && cand.ratio === "1fr 1fr" && cand.cols === 1 && res.fs >= splitFs) break;
-    if (res.fits && cand.ratio === "2fr 1fr" && cand.cols === 1 && (!state.settings.autoColumnsFamily || res.fs >= colSwitchFs)) break;
-    if (res.fits && cand.cols === 2 && res.fs >= colSwitchFs) break;
-  }
-
-  els.a4Sheet.style.setProperty("--sheet-cols", chosen.ratio);
-  els.a4Sheet.style.setProperty("--family-cols", String(chosen.cols));
-  els.a4Sheet.style.setProperty("--font-size-sheet", `${chosen.fs}pt`);
-
-  els.fitStatus.textContent = chosen.fits
-    ? `Tutti i ${totalSelected} prodotti su 1 A4 · ${chosen.fs.toFixed(2)}pt · Riquadri ${chosen.label} · Famiglia ${chosen.cols} col.`
-    : `Tutti i ${totalSelected} prodotti inclusi, ma a ${minFs}pt sfora 1 A4: abbassa Font min o Spazio righe.`;
+  els.fitStatus.textContent =
+    `Tutti i ${totalSelected} prodotti su 1 A4 · ${fs.toFixed(2)}pt · Riquadri ${ratioLabel} · Famiglia ${familyCols} col.`;
 }
 
 function renderPresets() {
