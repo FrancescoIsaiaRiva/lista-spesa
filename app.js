@@ -1,38 +1,52 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v2";
+const STORAGE_KEY = "spesa_a4_state_v3";
 
-const defaultState = {
-  items: INITIAL_ITEMS.map(it => ({ ...it, bold: Boolean(it.bold) })),
-  settings: {
-    minFont: 5,
-    maxFont: 10.5,
-    colorFamily: "#111827",
-    colorGrandparents: "#b91c1c"
-  }
+const DEFAULT_SETTINGS = {
+  minFont: 5,
+  maxFont: 10.5,
+  colorFamily: "#111827",
+  colorGrandparents: "#b91c1c"
 };
 
-let state = loadState();
-let activeSection = "family"; // 'family' | 'grandparents'
+function cloneItems(items) {
+  return (Array.isArray(items) ? items : []).map((it, idx) => ({
+    id: it.id || `item-${idx}`,
+    section: it.section === "grandparents" ? "grandparents" : "family",
+    aisle: String(it.aisle ?? "0"),
+    name: String(it.name ?? "").trim(),
+    qty: Number(it.qty) || 0,
+    bold: Boolean(it.bold)
+  }));
+}
 
 function loadState() {
+  const fallbackItems = cloneItems(INITIAL_ITEMS);
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(defaultState);
+    if (!raw) {
+      return { items: fallbackItems, settings: { ...DEFAULT_SETTINGS } };
+    }
     const parsed = JSON.parse(raw);
+    const savedItems = cloneItems(parsed.items);
     return {
-      items: Array.isArray(parsed.items)
-        ? parsed.items.map(it => ({ ...it, bold: Boolean(it.bold) }))
-        : structuredClone(defaultState.items),
-      settings: { ...defaultState.settings, ...(parsed.settings || {}) }
+      items: savedItems.length > 0 ? savedItems : fallbackItems,
+      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) }
     };
   } catch {
-    return structuredClone(defaultState);
+    return { items: fallbackItems, settings: { ...DEFAULT_SETTINGS } };
   }
 }
 
+let state = loadState();
+let activeSection = "family";
+
 function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignora errori di quota/privacy
+  }
 }
 
 const els = {
@@ -113,6 +127,25 @@ function renderList() {
     });
 
   els.productList.innerHTML = "";
+  if (list.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "prod-row";
+    empty.innerHTML = `<span>Nessun prodotto trovato.</span>`;
+    const restoreBtn = document.createElement("button");
+    restoreBtn.type = "button";
+    restoreBtn.className = "secondary";
+    restoreBtn.textContent = "Ripristina catalogo";
+    restoreBtn.addEventListener("click", () => {
+      state.items = cloneItems(INITIAL_ITEMS);
+      saveState();
+      renderList();
+      updateSummary();
+    });
+    empty.appendChild(restoreBtn);
+    els.productList.appendChild(empty);
+    return;
+  }
+
   for (const item of list) {
     const row = document.createElement("div");
     row.className = `prod-row ${item.qty > 0 ? "selected" : ""}`;
@@ -239,7 +272,6 @@ function fitSheetToOnePage() {
     : `Adattato su 1 foglio A4 a ${current.toFixed(2)}pt.`;
 }
 
-// Eventi
 els.tabFamily.addEventListener("click", () => setView("family"));
 els.tabGrandparents.addEventListener("click", () => setView("grandparents"));
 els.tabPrint.addEventListener("click", () => setView("print"));
@@ -298,7 +330,6 @@ els.btnPrint.addEventListener("click", () => {
   window.print();
 });
 
-// Init
 applySettings();
 renderList();
 updateSummary();
