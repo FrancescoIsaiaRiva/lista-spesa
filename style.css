@@ -1,8 +1,11 @@
 :root {
   --font-size-sheet: 8.5pt;
   --row-gap-sheet: 0.8mm;
+  --box-padding: 2mm;
+  --box-gap: 3mm;
   --color-family: #111827;
   --color-grandparents: #b91c1c;
+  --sheet-cols: 1fr 1fr;
   --family-cols: 1;
 }
 
@@ -158,7 +161,7 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
   top: calc(100% + 8px);
   left: 0;
   z-index: 40;
-  width: 280px;
+  width: 295px;
   background: #fff;
   border: 1px solid #d1d5db;
   border-radius: 12px;
@@ -208,8 +211,8 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
   background: #fff;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
   display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 3mm;
+  grid-template-columns: var(--sheet-cols);
+  gap: var(--box-gap);
   font-size: var(--font-size-sheet);
   line-height: 1.18;
   overflow: visible;
@@ -218,13 +221,13 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 .col-section {
   min-width: 0;
   border: 0.75pt dashed #9ca3af;
-  padding: 2mm;
+  padding: var(--box-padding);
   overflow: visible;
 }
 .col-family {
   color: var(--color-family);
   column-count: var(--family-cols);
-  column-gap: 3mm;
+  column-gap: var(--box-gap);
   column-fill: balance;
 }
 .col-grandparents {
@@ -263,22 +266,32 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 @page { size: A4 portrait; margin: 6mm; }
 @media print {
   .no-print, .topbar, .settings-popover, .bold-manager { display: none !important; }
-  body, .print-workspace, .sheet-wrapper {
-    margin: 0;
-    padding: 0;
-    background: #fff;
-    overflow: visible;
+  html, body, .print-workspace, .sheet-wrapper {
+    width: 100%;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
   }
   .a4-sheet {
-    box-shadow: none;
-    width: 100%;
-    min-height: auto;
-    height: auto;
-    padding: 0;
-    overflow: visible;
+    box-shadow: none !important;
+    width: 100% !important;
+    min-height: auto !important;
+    height: auto !important;
+    padding: 0 !important;
+    display: grid !important;
+    grid-template-columns: var(--sheet-cols) !important;
+    gap: var(--box-gap) !important;
+    font-size: var(--font-size-sheet) !important;
+    overflow: visible !important;
   }
   .col-section {
-    border-color: #cbd5e1;
-    overflow: visible;
+    border-color: #cbd5e1 !important;
+    padding: var(--box-padding) !important;
+    overflow: visible !important;
+  }
+  .col-family {
+    column-count: var(--family-cols) !important;
+    column-gap: var(--box-gap) !important;
   }
 }
