@@ -1,4 +1,4 @@
-// Sezioni indipendenti (solo corsie numeriche 11 -> 0, nessuna corsia CASA)
+// Sezioni indipendenti (solo corsie numeriche 11 -> 0 + CÀSA in fondo)
 export const INITIAL_ITEMS = [
   // FAMIGLIA
   { id: "f-001", section: "family", aisle: "11", name: "CRECHÈR INTEGRÀI", qty: 0, bold: false },
@@ -132,6 +132,8 @@ export const INITIAL_ITEMS = [
   { id: "f-129", section: "family", aisle: "0", name: "SOMÉSA DE GIRASOL", qty: 0, bold: false },
   { id: "f-130", section: "family", aisle: "0", name: "SOMÉSA DE LÌ", qty: 0, bold: false },
   { id: "f-131", section: "family", aisle: "0", name: "SOMÉSA DE SÖCA", qty: 0, bold: false },
+  { id: "f-132", section: "family", aisle: "CÀSA", name: "BATERIE AA", qty: 0, bold: false },
+  { id: "f-133", section: "family", aisle: "CÀSA", name: "BATERIE AAA", qty: 0, bold: false },
 
   // NONNI
   { id: "n-001", section: "grandparents", aisle: "10", name: "PLATESSA", qty: 0, bold: false },
