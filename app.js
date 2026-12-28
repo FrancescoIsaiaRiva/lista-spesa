@@ -307,20 +307,18 @@ function buildSectionHTML(sectionKey) {
 }
 
 function hasSheetOverflow() {
-  const famOver =
-    els.colFamily.scrollHeight > els.colFamily.clientHeight + 2 ||
-    els.colFamily.scrollWidth > els.colFamily.clientWidth + 2;
-  const nonOver =
-    els.colGrandparents.scrollHeight > els.colGrandparents.clientHeight + 2 ||
-    els.colGrandparents.scrollWidth > els.colGrandparents.clientWidth + 2;
-  return famOver || nonOver;
+  const maxPagePx = els.a4Sheet.getBoundingClientRect().width * (285 / 198);
+  const sheetHeight = els.a4Sheet.scrollHeight;
+  const famHorizOver = els.colFamily.scrollWidth > els.colFamily.clientWidth + 2;
+  const nonHorizOver = els.colGrandparents.scrollWidth > els.colGrandparents.clientWidth + 2;
+  return sheetHeight > maxPagePx + 4 || famHorizOver || nonHorizOver;
 }
 
 function fitSheetToOnePage() {
   els.colFamily.innerHTML = buildSectionHTML("family");
   els.colGrandparents.innerHTML = buildSectionHTML("grandparents");
 
-  const minFs = Math.max(2.5, Number(state.settings.minFont) || 5);
+  const minFs = Math.max(1.5, Number(state.settings.minFont) || 5);
   const maxFs = Math.max(minFs, Number(state.settings.maxFont) || 10.5);
   const familyCount = state.items.filter(i => i.section === "family" && i.qty > 0).length;
 
@@ -329,7 +327,7 @@ function fitSheetToOnePage() {
     : [2];
 
   let bestFs = minFs;
-  let bestCols = colCandidates[0];
+  let bestCols = colCandidates[colCandidates.length - 1];
   let fitted = false;
 
   for (const cols of colCandidates) {
@@ -349,9 +347,10 @@ function fitSheetToOnePage() {
   els.a4Sheet.style.setProperty("--family-cols", String(bestCols));
   els.a4Sheet.style.setProperty("--font-size-sheet", `${bestFs}pt`);
 
+  const totalSelected = state.items.filter(i => i.qty > 0).length;
   els.fitStatus.textContent = fitted
-    ? `1 foglio A4 · ${bestFs.toFixed(2)}pt · Famiglia su ${bestCols} ${bestCols === 1 ? "colonna" : "colonne"}.`
-    : `Overflow a ${minFs}pt (Famiglia su ${bestCols} col.): riduci font min, spazio righe o voci.`;
+    ? `Tutti i ${totalSelected} prodotti su 1 foglio A4 · ${bestFs.toFixed(2)}pt · Famiglia su ${bestCols} ${bestCols === 1 ? "colonna" : "colonne"}.`
+    : `Tutti i ${totalSelected} prodotti inclusi (nessuno nascosto), ma a ${minFs}pt sfora 1 foglio A4: abbassa "Font min" o "Spazio righe" nelle impostazioni.`;
 }
 
 function renderPresets() {
@@ -468,7 +467,7 @@ els.btnToggleSettings.addEventListener("click", () => {
 });
 
 const onSettingsChange = () => {
-  state.settings.minFont = Number(els.minFontInput.value) || 2.5;
+  state.settings.minFont = Number(els.minFontInput.value) || 1.5;
   state.settings.maxFont = Number(els.maxFontInput.value) || 10.5;
   state.settings.rowGap = Math.max(0, Number(els.rowGapInput.value) || 0);
   state.settings.markerMode = els.markerSelect.value;
