@@ -1,6 +1,6 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v4";
+const STORAGE_KEY = "spesa_a4_state_v5";
 
 const DEFAULT_SETTINGS = {
   minFont: 5,
@@ -11,6 +11,14 @@ const DEFAULT_SETTINGS = {
   colorFamily: "#111827",
   colorGrandparents: "#b91c1c"
 };
+
+function escapeHTML(str) {
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
 
 function cloneItems(items) {
   return (Array.isArray(items) ? items : []).map((it, idx) => ({
@@ -87,9 +95,11 @@ function aisleRank(aisle) {
 }
 
 function getActiveMarker() {
-  return state.settings.markerMode === "custom"
-    ? (state.settings.markerCustom || "•")
-    : state.settings.markerMode;
+  if (state.settings.markerMode === "custom") {
+    const custom = String(state.settings.markerCustom || "").trim();
+    return custom || "•";
+  }
+  return state.settings.markerMode || "●";
 }
 
 function applySettings() {
@@ -171,8 +181,8 @@ function renderList() {
     const main = document.createElement("div");
     main.className = "prod-main";
     main.innerHTML = `
-      <span class="aisle-tag">C.${item.aisle}</span>
-      <span class="prod-name ${item.bold ? "is-bold" : ""} ${isExtremeWord ? "force-wrap" : ""}">${item.name}</span>
+      <span class="aisle-tag">C.${escapeHTML(item.aisle)}</span>
+      <span class="prod-name ${item.bold ? "is-bold" : ""} ${isExtremeWord ? "force-wrap" : ""}">${escapeHTML(item.name)}</span>
     `;
     main.addEventListener("click", () => {
       item.qty = item.qty > 0 ? 0 : 1;
@@ -245,18 +255,18 @@ function buildSectionHTML(sectionKey) {
   const sortedAisles = [...groups.keys()].sort((a, b) => aisleRank(b) - aisleRank(a));
   if (!sortedAisles.length) return "";
 
-  const marker = getActiveMarker();
+  const marker = escapeHTML(getActiveMarker());
   let html = "";
   for (const aisle of sortedAisles) {
     const items = groups.get(aisle).sort((a, b) => a.name.localeCompare(b.name, "it"));
-    html += `<div class="aisle-block"><div class="aisle-title">CORSIA ${aisle}</div>`;
+    html += `<div class="aisle-block"><div class="aisle-title">CORSIA ${escapeHTML(aisle)}</div>`;
     for (const it of items) {
       const qtyLabel = it.qty > 1 ? `<span class="item-qty">x${it.qty}</span>` : "";
       const isExtremeWord = !/\s/.test(it.name) && it.name.length > 28;
       html += `
         <div class="item-line">
-          <span class="item-marker">${marker}</span>
-          <span class="item-name ${it.bold ? "is-bold" : ""} ${isExtremeWord ? "force-wrap" : ""}">${it.name}</span>
+          <span class="item-marker" aria-hidden="true">${marker}</span>
+          <span class="item-name ${it.bold ? "is-bold" : ""} ${isExtremeWord ? "force-wrap" : ""}">${escapeHTML(it.name)}</span>
           ${qtyLabel}
         </div>
       `;
