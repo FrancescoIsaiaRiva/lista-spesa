@@ -1,10 +1,13 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v3";
+const STORAGE_KEY = "spesa_a4_state_v4";
 
 const DEFAULT_SETTINGS = {
   minFont: 5,
   maxFont: 10.5,
+  rowGap: 0.8,
+  markerMode: "●",
+  markerCustom: "•",
   colorFamily: "#111827",
   colorGrandparents: "#b91c1c"
 };
@@ -25,16 +28,16 @@ function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      return { items: fallbackItems, settings: { ...DEFAULT_SETTINGS } };
+      return { items: fallbackItems, settings: Object.assign({}, DEFAULT_SETTINGS) };
     }
     const parsed = JSON.parse(raw);
     const savedItems = cloneItems(parsed.items);
     return {
       items: savedItems.length > 0 ? savedItems : fallbackItems,
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) }
+      settings: Object.assign({}, DEFAULT_SETTINGS, parsed.settings || {})
     };
   } catch {
-    return { items: fallbackItems, settings: { ...DEFAULT_SETTINGS } };
+    return { items: fallbackItems, settings: Object.assign({}, DEFAULT_SETTINGS) };
   }
 }
 
@@ -63,6 +66,9 @@ const els = {
   summaryCounts: document.getElementById("summaryCounts"),
   minFontInput: document.getElementById("minFontInput"),
   maxFontInput: document.getElementById("maxFontInput"),
+  rowGapInput: document.getElementById("rowGapInput"),
+  markerSelect: document.getElementById("markerSelect"),
+  markerCustomInput: document.getElementById("markerCustomInput"),
   colorFamily: document.getElementById("colorFamily"),
   colorGrandparents: document.getElementById("colorGrandparents"),
   btnAutoFit: document.getElementById("btnAutoFit"),
@@ -80,13 +86,24 @@ function aisleRank(aisle) {
   return Number.isFinite(n) ? n : -1;
 }
 
+function getActiveMarker() {
+  return state.settings.markerMode === "custom"
+    ? (state.settings.markerCustom || "•")
+    : state.settings.markerMode;
+}
+
 function applySettings() {
+  document.documentElement.style.setProperty("--row-gap-sheet", `${state.settings.rowGap}mm`);
   document.documentElement.style.setProperty("--color-family", state.settings.colorFamily);
   document.documentElement.style.setProperty("--color-grandparents", state.settings.colorGrandparents);
   els.colorFamily.value = state.settings.colorFamily;
   els.colorGrandparents.value = state.settings.colorGrandparents;
   els.minFontInput.value = state.settings.minFont;
   els.maxFontInput.value = state.settings.maxFont;
+  els.rowGapInput.value = state.settings.rowGap;
+  els.markerSelect.value = state.settings.markerMode;
+  els.markerCustomInput.value = state.settings.markerCustom;
+  els.markerCustomInput.classList.toggle("hidden", state.settings.markerMode !== "custom");
 }
 
 function updateSummary() {
@@ -150,11 +167,12 @@ function renderList() {
     const row = document.createElement("div");
     row.className = `prod-row ${item.qty > 0 ? "selected" : ""}`;
 
+    const isExtremeWord = !/\s/.test(item.name) && item.name.length > 28;
     const main = document.createElement("div");
     main.className = "prod-main";
     main.innerHTML = `
       <span class="aisle-tag">C.${item.aisle}</span>
-      <span class="prod-name ${item.bold ? "is-bold" : ""}">${item.name}</span>
+      <span class="prod-name ${item.bold ? "is-bold" : ""} ${isExtremeWord ? "force-wrap" : ""}">${item.name}</span>
     `;
     main.addEventListener("click", () => {
       item.qty = item.qty > 0 ? 0 : 1;
@@ -227,15 +245,18 @@ function buildSectionHTML(sectionKey) {
   const sortedAisles = [...groups.keys()].sort((a, b) => aisleRank(b) - aisleRank(a));
   if (!sortedAisles.length) return "";
 
+  const marker = getActiveMarker();
   let html = "";
   for (const aisle of sortedAisles) {
     const items = groups.get(aisle).sort((a, b) => a.name.localeCompare(b.name, "it"));
     html += `<div class="aisle-block"><div class="aisle-title">CORSIA ${aisle}</div>`;
     for (const it of items) {
       const qtyLabel = it.qty > 1 ? `<span class="item-qty">x${it.qty}</span>` : "";
+      const isExtremeWord = !/\s/.test(it.name) && it.name.length > 28;
       html += `
         <div class="item-line">
-          <span class="item-name ${it.bold ? "is-bold" : ""}">${it.name}</span>
+          <span class="item-marker">${marker}</span>
+          <span class="item-name ${it.bold ? "is-bold" : ""} ${isExtremeWord ? "force-wrap" : ""}">${it.name}</span>
           ${qtyLabel}
         </div>
       `;
@@ -268,7 +289,7 @@ function fitSheetToOnePage() {
   }
 
   els.fitStatus.textContent = overflow
-    ? `Attenzione: anche a ${minFs}pt c'è ancora overflow (abbassa il font min o togli qualche voce).`
+    ? `Attenzione: anche a ${minFs}pt c'è ancora overflow (abbassa il font min, riduci lo spazio righe o togli qualche voce).`
     : `Adattato su 1 foglio A4 a ${current.toFixed(2)}pt.`;
 }
 
@@ -311,8 +332,11 @@ els.btnResetSection.addEventListener("click", () => {
 });
 
 const onSettingsChange = () => {
-  state.settings.minFont = Number(els.minFontInput.value) || 3;
+  state.settings.minFont = Number(els.minFontInput.value) || 2.5;
   state.settings.maxFont = Number(els.maxFontInput.value) || 10.5;
+  state.settings.rowGap = Math.max(0, Number(els.rowGapInput.value) || 0);
+  state.settings.markerMode = els.markerSelect.value;
+  state.settings.markerCustom = els.markerCustomInput.value;
   state.settings.colorFamily = els.colorFamily.value;
   state.settings.colorGrandparents = els.colorGrandparents.value;
   saveState();
@@ -320,8 +344,17 @@ const onSettingsChange = () => {
   fitSheetToOnePage();
 };
 
-[els.minFontInput, els.maxFontInput, els.colorFamily, els.colorGrandparents].forEach(el => {
+[
+  els.minFontInput,
+  els.maxFontInput,
+  els.rowGapInput,
+  els.markerSelect,
+  els.markerCustomInput,
+  els.colorFamily,
+  els.colorGrandparents
+].forEach(el => {
   el.addEventListener("input", onSettingsChange);
+  el.addEventListener("change", onSettingsChange);
 });
 
 els.btnAutoFit.addEventListener("click", fitSheetToOnePage);
