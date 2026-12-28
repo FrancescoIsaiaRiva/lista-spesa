@@ -1,6 +1,6 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v9";
+const STORAGE_KEY = "spesa_a4_state_v10";
 
 const DEFAULT_SETTINGS = {
   minFont: 5,
@@ -150,8 +150,10 @@ mmProbe.style.cssText = "position:fixed;left:-9999px;top:-9999px;width:1mm;heigh
 document.body.appendChild(mmProbe);
 
 function getMaxSheetHeightPx() {
+  const rectWidth = els.a4Sheet.getBoundingClientRect().width;
+  if (rectWidth > 50) return rectWidth * (285 / 198);
   const h = mmProbe.getBoundingClientRect().height;
-  return h > 100 ? h : 1077; // fallback ~285mm @ 96dpi
+  return h > 100 ? h : 1077;
 }
 
 function aisleRank(aisle) {
@@ -384,7 +386,7 @@ function hasSheetOverflow() {
 function findMaxFittingFont(sheetCols, familyCols, maxFs, minFs) {
   els.a4Sheet.style.setProperty("--sheet-cols", sheetCols);
   els.a4Sheet.style.setProperty("--family-cols", String(familyCols));
-  void els.a4Sheet.offsetHeight; // forza reflow su iOS/Android
+  void els.a4Sheet.offsetHeight;
   for (let fs = maxFs; fs >= minFs; fs -= 0.25) {
     els.a4Sheet.style.setProperty("--font-size-sheet", `${fs}pt`);
     void els.a4Sheet.offsetHeight;
@@ -401,22 +403,26 @@ function fitSheetToOnePage() {
   const maxFs = Math.max(minFs, Number(state.settings.maxFont) || 10.5);
   const splitFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.splitFont) || 7.5));
   const colSwitchFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.colSwitchFont) || 6.5));
+  const totalSelected = state.items.filter(i => i.qty > 0).length;
 
-  const candidates = [];
-  if (state.settings.autoSplitRatio) {
-    candidates.push({ ratio: "1fr 1fr", label: "50/50", cols: 1 });
-    candidates.push({ ratio: "2fr 1fr", label: "2/3-1/3", cols: 1 });
-    if (state.settings.autoColumnsFamily) {
-      candidates.push({ ratio: "2fr 1fr", label: "2/3-1/3", cols: 2 });
-    }
-  } else {
-    candidates.push({ ratio: "2fr 1fr", label: "2/3-1/3", cols: 1 });
-    if (state.settings.autoColumnsFamily) {
-      candidates.push({ ratio: "2fr 1fr", label: "2/3-1/3", cols: 2 });
-    }
+  if (!state.settings.autoSplitRatio) {
+    const res = findMaxFittingFont("1fr 1fr", 1, maxFs, minFs);
+    els.a4Sheet.style.setProperty("--sheet-cols", "1fr 1fr");
+    els.a4Sheet.style.setProperty("--family-cols", "1");
+    els.a4Sheet.style.setProperty("--font-size-sheet", `${res.fs}pt`);
+    els.fitStatus.textContent = `Tutti i ${totalSelected} prodotti su 1 A4 · ${res.fs.toFixed(2)}pt · Riquadri 50/50 (fisso).`;
+    return;
   }
 
-  let chosen = { ratio: candidates[0].ratio, label: candidates[0].label, cols: candidates[0].cols, fs: minFs, fits: false };
+  const candidates = [
+    { ratio: "1fr 1fr", label: "50/50", cols: 1 },
+    { ratio: "2fr 1fr", label: "2/3-1/3", cols: 1 }
+  ];
+  if (state.settings.autoColumnsFamily) {
+    candidates.push({ ratio: "2fr 1fr", label: "2/3-1/3", cols: 2 });
+  }
+
+  let chosen = { ratio: "1fr 1fr", label: "50/50", cols: 1, fs: minFs, fits: false };
 
   for (const cand of candidates) {
     const res = findMaxFittingFont(cand.ratio, cand.cols, maxFs, minFs);
@@ -431,7 +437,6 @@ function fitSheetToOnePage() {
   els.a4Sheet.style.setProperty("--family-cols", String(chosen.cols));
   els.a4Sheet.style.setProperty("--font-size-sheet", `${chosen.fs}pt`);
 
-  const totalSelected = state.items.filter(i => i.qty > 0).length;
   els.fitStatus.textContent = chosen.fits
     ? `Tutti i ${totalSelected} prodotti su 1 A4 · ${chosen.fs.toFixed(2)}pt · Riquadri ${chosen.label} · Famiglia ${chosen.cols} col.`
     : `Tutti i ${totalSelected} prodotti inclusi, ma a ${minFs}pt sfora 1 A4: abbassa Font min o Spazio righe.`;
