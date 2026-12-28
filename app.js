@@ -428,6 +428,23 @@ function fitSheetToOnePage() {
     `Tutti i ${totalSelected} prodotti su 1 A4 · ${fs.toFixed(2)}pt · Riquadri ${ratioLabel} · Famiglia ${familyCols} col.`;
 }
 
+function applyPrintScale() {
+  const targetW = els.a4Sheet.offsetWidth || 1;
+  const targetH = els.a4Sheet.offsetHeight || 1;
+  const scrollW = els.a4Sheet.scrollWidth || targetW;
+  const scrollH = els.a4Sheet.scrollHeight || targetH;
+
+  const scaleX = targetW / scrollW;
+  const scaleY = targetH / scrollH;
+  const scale = Math.min(1, scaleX, scaleY);
+
+  document.documentElement.style.setProperty("--print-scale", scale.toFixed(4));
+}
+
+function clearPrintScale() {
+  document.documentElement.style.removeProperty("--print-scale");
+}
+
 function renderPresets() {
   els.presetList.innerHTML = "";
   if (!state.presets.length) {
@@ -595,13 +612,25 @@ const onSettingsChange = () => {
 });
 
 els.btnAutoFit.addEventListener("click", fitSheetToOnePage);
-window.addEventListener("beforeprint", fitSheetToOnePage);
+
+window.addEventListener("beforeprint", () => {
+  fitSheetToOnePage();
+  applyPrintScale();
+});
+
+window.addEventListener("afterprint", () => {
+  clearPrintScale();
+});
+
 els.btnPrint.addEventListener("click", () => {
   snapshotCurrentList();
   saveState();
   applySettings();
   fitSheetToOnePage();
-  window.print();
+  applyPrintScale();
+  setTimeout(() => {
+    window.print();
+  }, 60);
 });
 
 els.savePresetForm.addEventListener("submit", e => {
