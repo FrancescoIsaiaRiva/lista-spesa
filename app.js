@@ -144,7 +144,6 @@ const els = {
   presetList: document.getElementById("presetList")
 };
 
-// Sentinella invisibile per convertire mm in px reali su Android/iOS/desktop
 const mmProbe = document.createElement("div");
 mmProbe.style.cssText = "position:fixed;left:-9999px;top:-9999px;width:1mm;height:285mm;visibility:hidden;pointer-events:none;";
 document.body.appendChild(mmProbe);
@@ -375,18 +374,29 @@ function buildSectionHTML(sectionKey) {
   return html;
 }
 
+function hasColumnOverflow(colEl, maxHeightPx) {
+  if (!colEl || !colEl.innerHTML.trim()) return false;
+  const heightOver = colEl.scrollHeight > maxHeightPx + 6;
+  const widthOver = colEl.scrollWidth > colEl.clientWidth + 4;
+  return heightOver || widthOver;
+}
+
 function hasSheetOverflow() {
   const maxPagePx = getMaxSheetHeightPx();
-  const sheetHeight = els.a4Sheet.scrollHeight;
-  const famHorizOver = els.colFamily.scrollWidth > els.colFamily.clientWidth + 4;
-  const nonHorizOver = els.colGrandparents.scrollWidth > els.colGrandparents.clientWidth + 4;
-  return sheetHeight > maxPagePx + 8 || famHorizOver || nonHorizOver;
+  const sheetOver = els.a4Sheet.scrollHeight > maxPagePx + 8;
+  return (
+    sheetOver ||
+    hasColumnOverflow(els.colFamily, maxPagePx) ||
+    hasColumnOverflow(els.colGrandparents, maxPagePx)
+  );
 }
 
 function findMaxFittingFont(sheetCols, familyCols, maxFs, minFs) {
   els.a4Sheet.style.setProperty("--sheet-cols", sheetCols);
   els.a4Sheet.style.setProperty("--family-cols", String(familyCols));
+  void els.a4Sheet.offsetWidth;
   void els.a4Sheet.offsetHeight;
+
   for (let fs = maxFs; fs >= minFs; fs -= 0.25) {
     els.a4Sheet.style.setProperty("--font-size-sheet", `${fs}pt`);
     void els.a4Sheet.offsetHeight;
@@ -404,13 +414,22 @@ function fitSheetToOnePage() {
   const splitFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.splitFont) || 7.5));
   const colSwitchFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.colSwitchFont) || 6.5));
   const totalSelected = state.items.filter(i => i.qty > 0).length;
+  const familySelected = state.items.filter(i => i.section === "family" && i.qty > 0).length;
 
   if (!state.settings.autoSplitRatio) {
-    const res = findMaxFittingFont("1fr 1fr", 1, maxFs, minFs);
+    let res = findMaxFittingFont("1fr 1fr", 1, maxFs, minFs);
+    let cols = 1;
+    if (state.settings.autoColumnsFamily && (!res.fits || res.fs < colSwitchFs) && familySelected > 1) {
+      const res2 = findMaxFittingFont("1fr 1fr", 2, maxFs, minFs);
+      if (res2.fs >= res.fs || !res.fits) {
+        res = res2;
+        cols = 2;
+      }
+    }
     els.a4Sheet.style.setProperty("--sheet-cols", "1fr 1fr");
-    els.a4Sheet.style.setProperty("--family-cols", "1");
+    els.a4Sheet.style.setProperty("--family-cols", String(cols));
     els.a4Sheet.style.setProperty("--font-size-sheet", `${res.fs}pt`);
-    els.fitStatus.textContent = `Tutti i ${totalSelected} prodotti su 1 A4 · ${res.fs.toFixed(2)}pt · Riquadri 50/50 (fisso).`;
+    els.fitStatus.textContent = `Tutti i ${totalSelected} prodotti su 1 A4 · ${res.fs.toFixed(2)}pt · Riquadri 50/50 · Famiglia ${cols} col.`;
     return;
   }
 
@@ -419,6 +438,7 @@ function fitSheetToOnePage() {
     { ratio: "2fr 1fr", label: "2/3-1/3", cols: 1 }
   ];
   if (state.settings.autoColumnsFamily) {
+    candidates.push({ ratio: "1fr 1fr", label: "50/50", cols: 2 });
     candidates.push({ ratio: "2fr 1fr", label: "2/3-1/3", cols: 2 });
   }
 
@@ -428,9 +448,9 @@ function fitSheetToOnePage() {
     const res = findMaxFittingFont(cand.ratio, cand.cols, maxFs, minFs);
     chosen = { ...cand, fs: res.fs, fits: res.fits };
 
-    if (res.fits && cand.ratio === "1fr 1fr" && res.fs >= splitFs) break;
+    if (res.fits && cand.ratio === "1fr 1fr" && cand.cols === 1 && res.fs >= splitFs) break;
     if (res.fits && cand.ratio === "2fr 1fr" && cand.cols === 1 && (!state.settings.autoColumnsFamily || res.fs >= colSwitchFs)) break;
-    if (res.fits && cand.cols === 2) break;
+    if (res.fits && cand.cols === 2 && res.fs >= colSwitchFs) break;
   }
 
   els.a4Sheet.style.setProperty("--sheet-cols", chosen.ratio);
