@@ -1,6 +1,6 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v13";
+const STORAGE_KEY = "spesa_a4_state_v14";
 
 const DEFAULT_SETTINGS = {
   minFont: 5.5,
@@ -33,6 +33,13 @@ function normalizeAisle(aisle) {
   if (raw === "CÀSA" || raw === "CASA") return "CÀSA";
   const n = parseInt(raw, 10);
   return Number.isFinite(n) ? String(Math.max(0, n)) : "0";
+}
+
+function aisleOrderDesc(aisle) {
+  const s = normalizeAisle(aisle);
+  if (s === "CÀSA") return -100;
+  const n = parseInt(s, 10);
+  return Number.isFinite(n) ? n : -200;
 }
 
 function cloneItems(items) {
@@ -84,11 +91,19 @@ function loadState() {
 
 let state = loadState();
 let activeSection = state.activeSection;
+let manageMode = false;
+let selectedForManage = new Set();
 let isExportingPdf = false;
-let currentSheetFontPt = DEFAULT_SETTINGS.maxFont;
-let currentSheetRatio = "1fr 1fr";
-let currentFamilyCols = 1;
-let currentFamilySubcols = [];
+
+let layoutCache = {
+  ratio: "1fr 1fr",
+  famFontPt: DEFAULT_SETTINGS.maxFont,
+  nonFontPt: DEFAULT_SETTINGS.maxFont,
+  famCols: 1,
+  nonCols: 1,
+  famSubcols: [],
+  nonSubcols: []
+};
 
 function saveState() {
   try {
@@ -111,7 +126,13 @@ const els = {
   viewPresets: document.getElementById("viewPresets"),
   searchInput: document.getElementById("searchInput"),
   sortSelect: document.getElementById("sortSelect"),
+  btnToggleManage: document.getElementById("btnToggleManage"),
+  manageBar: document.getElementById("manageBar"),
+  manageCount: document.getElementById("manageCount"),
   btnRestorePrevious: document.getElementById("btnRestorePrevious"),
+  btnEditSelected: document.getElementById("btnEditSelected"),
+  btnDeleteSelected: document.getElementById("btnDeleteSelected"),
+  btnCancelManage: document.getElementById("btnCancelManage"),
   btnResetSection: document.getElementById("btnResetSection"),
   addProductForm: document.getElementById("addProductForm"),
   productList: document.getElementById("productList"),
@@ -146,13 +167,6 @@ const els = {
   presetScopeSelect: document.getElementById("presetScopeSelect"),
   presetList: document.getElementById("presetList")
 };
-
-function aisleRank(aisle) {
-  const s = String(aisle).toUpperCase();
-  if (s === "CÀSA" || s === "CASA") return -1;
-  const n = parseInt(s, 10);
-  return Number.isFinite(n) ? n : -2;
-}
 
 function getActiveMarker() {
   if (state.settings.markerMode === "custom") {
@@ -212,6 +226,17 @@ function updateSummary() {
   els.summaryCounts.textContent = `${fam + non} selezionati (Famiglia: ${fam}, Nonni: ${non})`;
 }
 
+function updateManageBar() {
+  els.manageBar.classList.toggle("hidden", !manageMode);
+  els.btnToggleManage.classList.toggle("active-mode", manageMode);
+  const count = [...selectedForManage].filter(id =>
+    state.items.some(i => i.id === id && i.section === activeSection)
+  ).length;
+  els.manageCount.textContent = `${count} selezionati per modifica/eliminazione`;
+  els.btnEditSelected.disabled = count === 0;
+  els.btnDeleteSelected.disabled = count === 0;
+}
+
 function setView(mode) {
   els.tabFamily.classList.toggle("active", mode === "family");
   els.tabGrandparents.classList.toggle("active", mode === "grandparents");
@@ -233,6 +258,7 @@ function setView(mode) {
   } else {
     activeSection = mode;
     saveState();
+    updateManageBar();
     els.viewCatalog.classList.remove("hidden");
     renderList();
   }
@@ -247,9 +273,9 @@ function renderList() {
     .filter(item => !q || item.name.toLowerCase().includes(q) || String(item.aisle).toLowerCase().includes(q))
     .sort((a, b) => {
       if (sort === "alpha") return a.name.localeCompare(b.name, "it");
-      if (sort === "aisle_asc") return aisleRank(a.aisle) - aisleRank(b.aisle) || a.name.localeCompare(b.name, "it");
-      if (sort === "selected") return (b.qty > 0) - (a.qty > 0) || aisleRank(b.aisle) - aisleRank(a.aisle);
-      return aisleRank(b.aisle) - aisleRank(a.aisle) || a.name.localeCompare(b.name, "it");
+      if (sort === "aisle_asc") return aisleOrderDesc(a.aisle) - aisleOrderDesc(b.aisle) || a.name.localeCompare(b.name, "it");
+      if (sort === "selected") return (b.qty > 0) - (a.qty > 0) || aisleOrderDesc(b.aisle) - aisleOrderDesc(a.aisle);
+      return aisleOrderDesc(b.aisle) - aisleOrderDesc(a.aisle) || a.name.localeCompare(b.name, "it");
     });
 
   els.productList.innerHTML = "";
@@ -259,72 +285,76 @@ function renderList() {
   }
 
   for (const item of list) {
+    const isCheckedManage = manageMode && selectedForManage.has(item.id);
     const row = document.createElement("div");
-    row.className = `prod-row ${item.qty > 0 ? "selected" : ""}`;
+    row.className = `prod-row ${item.qty > 0 ? "selected" : ""} ${isCheckedManage ? "manage-checked" : ""}`;
 
     const isExtremeWord = !/\s/.test(item.name) && item.name.length > 28;
     const main = document.createElement("div");
     main.className = "prod-main";
-    main.innerHTML = `
-      <span class="aisle-tag">C.${escapeHTML(item.aisle)}</span>
-      <span class="prod-name ${item.bold ? "is-bold" : ""} ${isExtremeWord ? "force-wrap" : ""}">${escapeHTML(item.name)}</span>
-    `;
+
+    if (manageMode) {
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.className = "manage-check";
+      cb.checked = isCheckedManage;
+      cb.addEventListener("click", e => e.stopPropagation());
+      cb.addEventListener("change", () => {
+        if (cb.checked) selectedForManage.add(item.id);
+        else selectedForManage.delete(item.id);
+        updateManageBar();
+        renderList();
+      });
+      main.appendChild(cb);
+    }
+
+    const tag = document.createElement("span");
+    tag.className = "aisle-tag";
+    tag.textContent = `C.${item.aisle}`;
+
+    const nameEl = document.createElement("span");
+    nameEl.className = `prod-name ${item.bold ? "is-bold" : ""} ${isExtremeWord ? "force-wrap" : ""}`;
+    nameEl.textContent = item.name;
+
+    main.append(tag, nameEl);
     main.addEventListener("click", () => {
+      if (manageMode) {
+        if (selectedForManage.has(item.id)) selectedForManage.delete(item.id);
+        else selectedForManage.add(item.id);
+        updateManageBar();
+        renderList();
+        return;
+      }
       item.qty = item.qty > 0 ? 0 : 1;
       saveState();
       renderList();
       updateSummary();
     });
 
-    const actions = document.createElement("div");
-    actions.className = "actions-row";
+    row.appendChild(main);
 
-    const editBtn = document.createElement("button");
-    editBtn.type = "button";
-    editBtn.className = "secondary icon-btn";
-    editBtn.title = "Rinomina (solo qui)";
-    editBtn.textContent = "✎";
-    editBtn.addEventListener("click", () => {
-      const nextName = prompt("Nuovo nome (solo in questa sezione):", item.name);
-      if (!nextName || !nextName.trim()) return;
-      item.name = nextName.trim().toUpperCase();
-      saveState();
-      renderList();
-    });
+    if (!manageMode) {
+      const qtyBox = document.createElement("div");
+      qtyBox.className = "qty-box";
+      const minus = document.createElement("button");
+      minus.type = "button";
+      minus.textContent = "-";
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.value = String(item.qty);
+      const plus = document.createElement("button");
+      plus.type = "button";
+      plus.textContent = "+";
 
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "danger icon-btn";
-    delBtn.title = "Elimina prodotto";
-    delBtn.textContent = "🗑";
-    delBtn.addEventListener("click", () => {
-      if (!confirm(`Eliminare "${item.name}" da questa sezione?`)) return;
-      state.items = state.items.filter(i => i.id !== item.id);
-      saveState();
-      renderList();
-      updateSummary();
-    });
+      minus.addEventListener("click", () => { item.qty = Math.max(0, item.qty - 1); saveState(); renderList(); updateSummary(); });
+      plus.addEventListener("click", () => { item.qty = (item.qty || 0) + 1; saveState(); renderList(); updateSummary(); });
+      input.addEventListener("change", () => { item.qty = Math.max(0, parseInt(input.value, 10) || 0); saveState(); renderList(); updateSummary(); });
 
-    const qtyBox = document.createElement("div");
-    qtyBox.className = "qty-box";
-    const minus = document.createElement("button");
-    minus.type = "button";
-    minus.textContent = "-";
-    const input = document.createElement("input");
-    input.type = "number";
-    input.min = "0";
-    input.value = String(item.qty);
-    const plus = document.createElement("button");
-    plus.type = "button";
-    plus.textContent = "+";
+      qtyBox.append(minus, input, plus);
+      row.appendChild(qtyBox);
+    }
 
-    minus.addEventListener("click", () => { item.qty = Math.max(0, item.qty - 1); saveState(); renderList(); updateSummary(); });
-    plus.addEventListener("click", () => { item.qty = (item.qty || 0) + 1; saveState(); renderList(); updateSummary(); });
-    input.addEventListener("change", () => { item.qty = Math.max(0, parseInt(input.value, 10) || 0); saveState(); renderList(); updateSummary(); });
-
-    qtyBox.append(minus, input, plus);
-    actions.append(editBtn, delBtn, qtyBox);
-    row.append(main, actions);
     els.productList.appendChild(row);
   }
 }
@@ -332,7 +362,7 @@ function renderList() {
 function renderBoldManager() {
   els.boldManagerList.innerHTML = "";
   const sorted = [...state.items].sort((a, b) =>
-    a.section.localeCompare(b.section) || aisleRank(b.aisle) - aisleRank(a.aisle) || a.name.localeCompare(b.name, "it")
+    a.section.localeCompare(b.section) || aisleOrderDesc(b.aisle) - aisleOrderDesc(a.aisle) || a.name.localeCompare(b.name, "it")
   );
   for (const item of sorted) {
     const label = document.createElement("label");
@@ -361,30 +391,71 @@ function groupSectionByAisle(sectionKey) {
     groups.get(key).push(item);
   }
   return [...groups.keys()]
-    .sort((a, b) => aisleRank(b) - aisleRank(a))
+    .sort((a, b) => aisleOrderDesc(b) - aisleOrderDesc(a))
     .map(aisle => ({
       aisle,
       items: groups.get(aisle).sort((a, b) => a.name.localeCompare(b.name, "it"))
     }));
 }
 
-function splitGroupsIntoBalancedSubcols(groups, numCols) {
-  if (numCols <= 1 || groups.length <= 1) return [groups];
-  const cols = Array.from({ length: numCols }, () => ({ groups: [], weight: 0 }));
+function splitSequentialWithBreaks(groups, numCols, capacityPerCol) {
+  if (numCols <= 1 || !groups.length) return [groups];
+
+  const flatRows = [];
   for (const g of groups) {
-    const weight = 2 + g.items.length;
-    cols.sort((a, b) => a.weight - b.weight);
-    cols[0].groups.push(g);
-    cols[0].weight += weight;
+    flatRows.push({ type: "header", aisle: g.aisle, isContinued: false });
+    for (const item of g.items) {
+      flatRows.push({ type: "item", aisle: g.aisle, item });
+    }
   }
-  return cols.map(c => c.groups);
+
+  const cols = Array.from({ length: numCols }, () => []);
+  let colIdx = 0;
+  let used = 0;
+
+  for (let i = 0; i < flatRows.length; i++) {
+    const row = flatRows[i];
+    const cost = row.type === "header" ? 1.8 : (row.item.name.length > 26 ? 1.8 : 1.0);
+
+    if (colIdx < numCols - 1 && used + cost > capacityPerCol && cols[colIdx].length > 0) {
+      colIdx++;
+      used = 0;
+      if (row.type === "item") {
+        cols[colIdx].push({ type: "header", aisle: row.aisle, isContinued: true });
+        used += 1.8;
+      }
+    }
+
+    cols[colIdx].push(row);
+    used += cost;
+  }
+
+  // Riconverti ogni colonna in array di gruppi (mantenendo header con eventuale "(segue)")
+  return cols.map(rows => {
+    const out = [];
+    let current = null;
+    for (const r of rows) {
+      if (r.type === "header") {
+        current = { aisle: r.aisle, continued: r.isContinued, items: [] };
+        out.push(current);
+      } else {
+        if (!current || current.aisle !== r.aisle) {
+          current = { aisle: r.aisle, continued: true, items: [] };
+          out.push(current);
+        }
+        current.items.push(r.item);
+      }
+    }
+    return out;
+  });
 }
 
-function renderGroupsHTML(groups, marker) {
+function renderSubcolHTML(groups, marker) {
   if (!groups.length) return "";
   let html = "";
   for (const g of groups) {
-    html += `<div class="aisle-block"><div class="aisle-title">CORSIA ${escapeHTML(g.aisle)}</div>`;
+    const titleLabel = g.continued ? `CORSIA ${escapeHTML(g.aisle)} (segue)` : `CORSIA ${escapeHTML(g.aisle)}`;
+    html += `<div class="aisle-block"><div class="aisle-title">${titleLabel}</div>`;
     for (const it of g.items) {
       const qtyInline = it.qty > 1 ? ` <strong class="item-qty-inline">(${it.qty})</strong>` : "";
       const isExtremeWord = !/\s/.test(it.name) && it.name.length > 28;
@@ -400,7 +471,7 @@ function renderGroupsHTML(groups, marker) {
   return html;
 }
 
-function buildSectionHTML(sectionKey, title, subcols) {
+function buildSectionHTML(title, subcols, colsCount) {
   const marker = escapeHTML(getActiveMarker());
   const totalCount = subcols.reduce((sum, list) => sum + list.reduce((s, g) => s + g.items.length, 0), 0);
   let html = `<div class="sheet-col-title">${escapeHTML(title)} (${totalCount})</div>`;
@@ -408,16 +479,36 @@ function buildSectionHTML(sectionKey, title, subcols) {
     html += `<div style="opacity:0.55;font-style:italic;text-align:center;margin-top:4mm;">Nessun prodotto</div>`;
     return html;
   }
-  if (subcols.length === 1) {
-    html += renderGroupsHTML(subcols[0], marker);
-    return html;
-  }
-  html += `<div class="family-columns">`;
+  html += `<div class="section-columns ${colsCount === 2 ? "cols-2" : "cols-1"}">`;
   for (const list of subcols) {
-    html += `<div class="family-subcol">${renderGroupsHTML(list, marker)}</div>`;
+    html += `<div class="section-subcol">${renderSubcolHTML(list, marker)}</div>`;
   }
   html += `</div>`;
   return html;
+}
+
+function solveSectionFont(containerEl, title, groups, colsCount, minFs, maxFs, targetHeightPx) {
+  const totalRows = groups.reduce((s, g) => s + g.items.length + 1.8, 0);
+  const capPerCol = Math.max(4, totalRows / colsCount);
+  const subcols = splitSequentialWithBreaks(groups, colsCount, capPerCol);
+  containerEl.innerHTML = buildSectionHTML(title, subcols, colsCount);
+
+  let low = minFs;
+  let high = maxFs;
+  let best = minFs;
+  for (let i = 0; i < 14; i++) {
+    const mid = (low + high) / 2;
+    containerEl.style.fontSize = `${mid.toFixed(2)}pt`;
+    if (containerEl.scrollHeight <= targetHeightPx) {
+      best = mid;
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  containerEl.style.fontSize = `${best.toFixed(2)}pt`;
+  const overflows = containerEl.scrollHeight > targetHeightPx + 2;
+  return { fs: best, overflows, subcols };
 }
 
 function fitSheetToOnePage() {
@@ -435,70 +526,62 @@ function fitSheetToOnePage() {
 
   const targetHeightPx = (297 - 12) * 3.7795;
 
-  const solveFont = (ratio, famCols) => {
-    const famSubcols = splitGroupsIntoBalancedSubcols(famGroups, famCols);
-    const nonSubcols = [nonGroups];
-
-    els.a4Sheet.style.setProperty("--sheet-cols", ratio);
-    els.a4Sheet.style.setProperty("--family-cols", String(famCols));
-    els.colFamily.innerHTML = buildSectionHTML("family", "Famiglia", famSubcols);
-    els.colGrandparents.innerHTML = buildSectionHTML("grandparents", "Nonni", nonSubcols);
-
-    let low = minFs;
-    let high = maxFs;
-    let best = minFs;
-    for (let i = 0; i < 14; i++) {
-      const mid = (low + high) / 2;
-      els.a4Sheet.style.setProperty("--font-size-sheet", `${mid.toFixed(2)}pt`);
-      const maxH = Math.max(els.colFamily.scrollHeight, els.colGrandparents.scrollHeight);
-      if (maxH <= targetHeightPx) {
-        best = mid;
-        low = mid;
-      } else {
-        high = mid;
-      }
-    }
-    els.a4Sheet.style.setProperty("--font-size-sheet", `${best.toFixed(2)}pt`);
-    const finalH = Math.max(els.colFamily.scrollHeight, els.colGrandparents.scrollHeight);
-    return { fs: best, overflows: finalH > targetHeightPx + 2, famSubcols };
-  };
-
   let ratio = "1fr 1fr";
   let ratioLabel = "50/50";
   let famCols = 1;
-  let result = solveFont(ratio, famCols);
 
-  if (s.autoSplitRatio && result.fs < splitFs && famCount > nonCount) {
+  els.a4Sheet.style.setProperty("--sheet-cols", ratio);
+  let famRes = solveSectionFont(els.colFamily, "Famiglia", famGroups, famCols, minFs, maxFs, targetHeightPx);
+  let nonRes = solveSectionFont(els.colGrandparents, "Nonni", nonGroups, 1, minFs, maxFs, targetHeightPx);
+
+  if (s.autoSplitRatio && famRes.fs < splitFs && famCount > nonCount) {
     ratio = "2fr 1fr";
     ratioLabel = "2/3-1/3";
-    result = solveFont(ratio, famCols);
+    els.a4Sheet.style.setProperty("--sheet-cols", ratio);
+    famRes = solveSectionFont(els.colFamily, "Famiglia", famGroups, famCols, minFs, maxFs, targetHeightPx);
+    nonRes = solveSectionFont(els.colGrandparents, "Nonni", nonGroups, 1, minFs, maxFs, targetHeightPx);
   }
 
-  if (s.autoColumnsFamily && famCount >= 6 && (result.fs < colSwitchFs || result.overflows)) {
+  if (s.autoColumnsFamily && famCount >= 6 && (famRes.fs < colSwitchFs || famRes.overflows)) {
     ratio = "2fr 1fr";
     ratioLabel = "2/3-1/3";
     famCols = 2;
-    result = solveFont(ratio, famCols);
+    els.a4Sheet.style.setProperty("--sheet-cols", ratio);
+    famRes = solveSectionFont(els.colFamily, "Famiglia", famGroups, famCols, minFs, maxFs, targetHeightPx);
+    nonRes = solveSectionFont(els.colGrandparents, "Nonni", nonGroups, 1, minFs, maxFs, targetHeightPx);
   }
 
-  currentSheetFontPt = Number(result.fs.toFixed(2));
-  currentSheetRatio = ratio;
-  currentFamilyCols = famCols;
-  currentFamilySubcols = result.famSubcols;
+  const famPt = Number(famRes.fs.toFixed(2));
+  const nonPt = Number(nonRes.fs.toFixed(2));
 
-  els.fitStatus.classList.toggle("warn", result.overflows);
-  els.fitStatus.textContent = result.overflows
-    ? `Attenzione: ${totalSelected} prodotti superano 1 A4 anche a ${currentSheetFontPt}pt (il PDF userà più pagine).`
-    : `Tutti i ${totalSelected} prodotti su 1 A4 · ${currentSheetFontPt}pt · Riquadri ${ratioLabel} · Famiglia ${famCols} col.`;
+  document.documentElement.style.setProperty("--font-size-family", `${famPt}pt`);
+  document.documentElement.style.setProperty("--font-size-grandparents", `${nonPt}pt`);
+  document.documentElement.style.setProperty("--family-cols", String(famCols));
+
+  layoutCache = {
+    ratio,
+    famFontPt: famPt,
+    nonFontPt: nonPt,
+    famCols,
+    nonCols: 1,
+    famSubcols: famRes.subcols,
+    nonSubcols: nonRes.subcols
+  };
+
+  const anyOverflow = famRes.overflows || nonRes.overflows;
+  els.fitStatus.classList.toggle("warn", anyOverflow);
+  els.fitStatus.textContent = anyOverflow
+    ? `Attenzione: ${totalSelected} prodotti superano 1 A4 (Famiglia ${famPt}pt, Nonni ${nonPt}pt).`
+    : `Tutti i ${totalSelected} prodotti su 1 A4 · Famiglia ${famPt}pt (${famCols} col) · Nonni ${nonPt}pt · ${ratioLabel}`;
 }
 
 function drawGroupListPdf(doc, groups, x, curY, width, maxY, colorRgb, fontPt, markerChar, titlePrefix) {
   const [r, g, b] = colorRgb;
-  const lineH = fontPt * 0.46 + (Number(state.settings.rowGap) || 0) * 0.65;
+  const lineH = fontPt * 0.45 + (Number(state.settings.rowGap) || 0) * 0.62;
   const safeMarker = pdfSafeText(markerChar);
 
   for (const grp of groups) {
-    if (curY + lineH * 2.2 > maxY) {
+    if (curY + lineH * 2.1 > maxY) {
       doc.addPage();
       curY = 10;
       doc.setDrawColor(180, 185, 195);
@@ -511,11 +594,12 @@ function drawGroupListPdf(doc, groups, x, curY, width, maxY, colorRgb, fontPt, m
       curY += 4;
     }
 
+    const headerLabel = grp.continued ? `CORSIA ${grp.aisle} (segue)` : `CORSIA ${grp.aisle}`;
     doc.setTextColor(r, g, b);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(Math.max(6.5, fontPt + 0.2));
-    doc.text(pdfSafeText(`CORSIA ${grp.aisle}`), x + width / 2, curY, { align: "center" });
-    curY += 1.2;
+    doc.text(pdfSafeText(headerLabel), x + width / 2, curY, { align: "center" });
+    curY += 1.1;
     doc.line(x + 2, curY, x + width - 2, curY);
     curY += lineH * 0.85;
 
@@ -524,12 +608,12 @@ function drawGroupListPdf(doc, groups, x, curY, width, maxY, colorRgb, fontPt, m
         doc.addPage();
         curY = 12;
       }
-      const maxTextW = Math.max(10, width - 7);
+      const maxTextW = Math.max(10, width - 6.8);
       const label = item.qty > 1 ? `${item.name} (${item.qty})` : item.name;
 
       doc.setFont("helvetica", item.bold ? "bold" : "normal");
       doc.setFontSize(fontPt);
-      doc.text(safeMarker, x + 1.8, curY);
+      doc.text(safeMarker, x + 1.6, curY);
 
       const lines = doc.splitTextToSize(pdfSafeText(label), maxTextW);
       if (item.qty > 1 && lines.length > 0) {
@@ -539,20 +623,20 @@ function drawGroupListPdf(doc, groups, x, curY, width, maxY, colorRgb, fontPt, m
           ? lines[lastIdx].slice(0, -suffix.length)
           : lines[lastIdx];
         if (lastIdx > 0) {
-          doc.text(lines.slice(0, lastIdx), x + 5, curY);
+          doc.text(lines.slice(0, lastIdx), x + 4.8, curY);
         }
         const yLast = curY + lastIdx * lineH;
         doc.setFont("helvetica", item.bold ? "bold" : "normal");
-        doc.text(basePart, x + 5, yLast);
+        doc.text(basePart, x + 4.8, yLast);
         const baseW = doc.getTextWidth(basePart);
         doc.setFont("helvetica", "bold");
-        doc.text(suffix, x + 5 + baseW, yLast);
+        doc.text(suffix, x + 4.8 + baseW, yLast);
       } else {
-        doc.text(lines, x + 5, curY);
+        doc.text(lines, x + 4.8, curY);
       }
       curY += lines.length * lineH;
     }
-    curY += 2.2;
+    curY += 2.0;
   }
   return curY;
 }
@@ -582,7 +666,7 @@ function drawColumnPdf(doc, title, subcols, x, y, width, maxY, colorRgb, fontPt,
     return;
   }
 
-  const colCount = subcols.length;
+  const colCount = Math.max(1, subcols.length);
   const subGap = 2.2;
   const subW = (width - 4 - subGap * (colCount - 1)) / colCount;
 
@@ -616,38 +700,33 @@ async function exportSheetToSinglePagePdf() {
     const margin = 6;
     const gap = Math.max(2, Number(state.settings.boxGap) || 3);
     const usableW = pageW - margin * 2 - gap;
-    const famW = currentSheetRatio === "2fr 1fr" ? usableW * (2 / 3) : usableW / 2;
+    const famW = layoutCache.ratio === "2fr 1fr" ? usableW * (2 / 3) : usableW / 2;
     const nonW = usableW - famW;
     const maxY = 291;
-
-    const famSubcols = currentFamilySubcols.length
-      ? currentFamilySubcols
-      : splitGroupsIntoBalancedSubcols(groupSectionByAisle("family"), currentFamilyCols);
-    const nonSubcols = [groupSectionByAisle("grandparents")];
 
     drawColumnPdf(
       doc,
       "FAMIGLIA",
-      famSubcols,
+      layoutCache.famSubcols,
       margin,
       margin,
       famW,
       maxY,
       hexToRgb(state.settings.colorFamily),
-      currentSheetFontPt,
+      layoutCache.famFontPt,
       getActiveMarker()
     );
 
     drawColumnPdf(
       doc,
       "NONNI",
-      nonSubcols,
+      layoutCache.nonSubcols,
       margin + famW + gap,
       margin,
       nonW,
       maxY,
       hexToRgb(state.settings.colorGrandparents),
-      currentSheetFontPt,
+      layoutCache.nonFontPt,
       getActiveMarker()
     );
 
@@ -730,6 +809,55 @@ els.sortSelect.addEventListener("change", () => {
   state.sort = VALID_SORTS.has(els.sortSelect.value) ? els.sortSelect.value : "aisle_desc";
   saveState();
   renderList();
+});
+
+els.btnToggleManage.addEventListener("click", () => {
+  manageMode = !manageMode;
+  if (!manageMode) selectedForManage.clear();
+  updateManageBar();
+  renderList();
+});
+
+els.btnCancelManage.addEventListener("click", () => {
+  manageMode = false;
+  selectedForManage.clear();
+  updateManageBar();
+  renderList();
+});
+
+els.btnEditSelected.addEventListener("click", () => {
+  const targets = state.items.filter(i => i.section === activeSection && selectedForManage.has(i.id));
+  if (!targets.length) return;
+
+  if (targets.length === 1) {
+    const item = targets[0];
+    const nextName = prompt("Nuovo nome prodotto:", item.name);
+    if (nextName && nextName.trim()) item.name = nextName.trim().toUpperCase();
+    const nextAisle = prompt("Nuova corsia (0-11 o CÀSA):", item.aisle);
+    if (nextAisle !== null && nextAisle.trim() !== "") item.aisle = normalizeAisle(nextAisle);
+  } else {
+    const nextAisle = prompt(`Nuova corsia per ${targets.length} prodotti (0-11 o CÀSA):`, targets[0].aisle);
+    if (nextAisle === null || nextAisle.trim() === "") return;
+    const norm = normalizeAisle(nextAisle);
+    targets.forEach(item => { item.aisle = norm; });
+  }
+
+  saveState();
+  renderList();
+});
+
+els.btnDeleteSelected.addEventListener("click", () => {
+  const targets = state.items.filter(i => i.section === activeSection && selectedForManage.has(i.id));
+  if (!targets.length) return;
+  if (!confirm(`Eliminare ${targets.length} prodotti selezionati da questa sezione?`)) return;
+
+  const toRemove = new Set(targets.map(i => i.id));
+  state.items = state.items.filter(i => !toRemove.has(i.id));
+  toRemove.forEach(id => selectedForManage.delete(id));
+  saveState();
+  updateManageBar();
+  renderList();
+  updateSummary();
 });
 
 els.btnRestorePrevious.addEventListener("click", () => {
@@ -854,5 +982,6 @@ els.savePresetForm.addEventListener("submit", e => {
 });
 
 syncSettingsInputs();
+updateManageBar();
 setView(activeSection);
 updateSummary();

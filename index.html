@@ -24,14 +24,24 @@
     <section class="controls">
       <input id="searchInput" type="search" placeholder="Cerca prodotto..." />
       <select id="sortSelect">
-        <option value="aisle_desc">Corsia (CÀSA → 0)</option>
-        <option value="aisle_asc">Corsia (0 → CÀSA)</option>
+        <option value="aisle_desc">Corsia (11 → 0 → CÀSA)</option>
+        <option value="aisle_asc">Corsia (CÀSA → 0 → 11)</option>
         <option value="alpha">Alfabetico (A → Z)</option>
         <option value="selected">Selezionati prima</option>
       </select>
-      <button id="btnRestorePrevious" type="button" class="secondary">Lista precedente</button>
+      <button id="btnToggleManage" type="button" class="secondary">Modifica / Elimina</button>
       <button id="btnResetSection" type="button" class="secondary">Azzera sezione</button>
     </section>
+
+    <div id="manageBar" class="manage-bar hidden">
+      <span id="manageCount">0 selezionati per modifica/eliminazione</span>
+      <div class="manage-actions">
+        <button id="btnRestorePrevious" type="button" class="secondary">Lista precedente</button>
+        <button id="btnEditSelected" type="button" class="secondary">Rinomina / Corsia</button>
+        <button id="btnDeleteSelected" type="button" class="danger">Elimina selezionati</button>
+        <button id="btnCancelManage" type="button" class="secondary">Fine</button>
+      </div>
+    </div>
 
     <details class="add-box">
       <summary>+ Aggiungi nuovo prodotto in questa sezione</summary>

@@ -1,5 +1,6 @@
 :root {
-  --font-size-sheet: 8.5pt;
+  --font-size-family: 8.5pt;
+  --font-size-grandparents: 8.5pt;
   --row-gap-sheet: 0.8mm;
   --box-padding: 2mm;
   --box-gap: 3mm;
@@ -7,6 +8,7 @@
   --color-grandparents: #b91c1c;
   --sheet-cols: 1fr 1fr;
   --family-cols: 1;
+  --grandparents-cols: 1;
 }
 
 * { box-sizing: border-box; }
@@ -54,7 +56,7 @@ body {
   display: grid;
   grid-template-columns: 1fr auto auto auto;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 @media (max-width: 720px) {
   .controls { grid-template-columns: 1fr 1fr; }
@@ -69,7 +71,22 @@ body {
 button { background: #111827; color: #fff; border-color: #111827; cursor: pointer; }
 button:disabled { opacity: 0.55; cursor: not-allowed; }
 button.secondary { background: #fff; color: #111827; }
+button.secondary.active-mode { background: #dbeafe; border-color: #2563eb; color: #1e3a8a; font-weight: 700; }
 button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+
+.manage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #eff6ff;
+  border: 1px solid #93c5fd;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.manage-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .add-box {
   background: #fff;
@@ -109,16 +126,15 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
   padding: 8px 10px;
 }
 .prod-row.selected { border-color: #2563eb; background: #eff6ff; }
+.prod-row.manage-checked { border-color: #dc2626; background: #fef2f2; }
 .prod-main { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+.manage-check { width: 18px; height: 18px; flex: 0 0 auto; cursor: pointer; }
 .aisle-tag { font-size: 12px; color: #4b5563; font-weight: 700; white-space: nowrap; }
 .prod-name { font-size: 14px; overflow-wrap: normal; word-break: normal; }
 .prod-name.force-wrap { overflow-wrap: anywhere; }
 .prod-name.is-bold { font-weight: 700; }
 
-.actions-row { display: flex; align-items: center; gap: 4px; }
-.icon-btn { width: 32px; height: 32px; padding: 0; font-size: 12px; font-weight: 700; }
-
-.qty-box { display: flex; align-items: center; gap: 4px; }
+.qty-box { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 .qty-box button { width: 32px; height: 32px; padding: 0; font-size: 16px; }
 .qty-box input {
   width: 44px;
@@ -140,6 +156,7 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
   padding: 10px 12px;
 }
 .preset-meta { font-size: 12px; color: #6b7280; }
+.actions-row { display: flex; align-items: center; gap: 6px; }
 
 /* Foglio A4 */
 .print-workspace { padding: 12px; }
@@ -162,7 +179,7 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
   top: calc(100% + 8px);
   left: 0;
   z-index: 40;
-  width: 305px;
+  width: 315px;
   background: #fff;
   border: 1px solid #d1d5db;
   border-radius: 12px;
@@ -213,8 +230,7 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
   display: grid;
   grid-template-columns: var(--sheet-cols);
   gap: var(--box-gap);
-  font-size: var(--font-size-sheet);
-  line-height: 1.18;
+  line-height: 1.16;
 }
 
 .col-section {
@@ -224,8 +240,8 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
   display: flex;
   flex-direction: column;
 }
-.col-family { color: var(--color-family); }
-.col-grandparents { color: var(--color-grandparents); }
+.col-family { color: var(--color-family); font-size: var(--font-size-family); }
+.col-grandparents { color: var(--color-grandparents); font-size: var(--font-size-grandparents); }
 
 .sheet-col-title {
   font-weight: 800;
@@ -238,13 +254,14 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
   border-bottom: 1pt solid currentColor;
 }
 
-.family-columns {
+.section-columns {
   display: grid;
-  grid-template-columns: repeat(var(--family-cols), minmax(0, 1fr));
   gap: 2.2mm;
   align-items: start;
 }
-.family-subcol { min-width: 0; }
+.section-columns.cols-1 { grid-template-columns: minmax(0, 1fr); }
+.section-columns.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.section-subcol { min-width: 0; }
 
 .aisle-block { break-inside: avoid; margin-bottom: 1.5mm; }
 .aisle-title {
@@ -310,7 +327,6 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
     padding: 0;
     margin: 0;
     gap: var(--box-gap);
-    font-size: var(--font-size-sheet);
     line-height: 1.14;
   }
 
