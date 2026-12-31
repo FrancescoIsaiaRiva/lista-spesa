@@ -1,12 +1,11 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v11";
+const STORAGE_KEY = "spesa_a4_state_v12";
 
 const DEFAULT_SETTINGS = {
-  minFont: 5,
+  minFont: 5.5,
   maxFont: 10.5,
   splitFont: 7.5,
-  colSwitchFont: 6.5,
   rowGap: 0.8,
   boxPadding: 2,
   boxGap: 3,
@@ -14,8 +13,7 @@ const DEFAULT_SETTINGS = {
   markerCustom: "•",
   colorFamily: "#111827",
   colorGrandparents: "#b91c1c",
-  autoSplitRatio: true,
-  autoColumnsFamily: true
+  autoSplitRatio: true
 };
 
 const VALID_SORTS = new Set(["aisle_desc", "aisle_asc", "alpha", "selected"]);
@@ -53,7 +51,7 @@ function loadState() {
     if (!raw) {
       return {
         items: fallbackItems,
-        settings: Object.assign({}, DEFAULT_SETTINGS),
+        settings: { ...DEFAULT_SETTINGS },
         sort: "aisle_desc",
         activeSection: "family",
         presets: [],
@@ -62,20 +60,18 @@ function loadState() {
     }
     const parsed = JSON.parse(raw);
     const savedItems = cloneItems(parsed.items);
-    const sort = VALID_SORTS.has(parsed.sort) ? parsed.sort : "aisle_desc";
-    const activeSection = parsed.activeSection === "grandparents" ? "grandparents" : "family";
     return {
       items: savedItems.length > 0 ? savedItems : fallbackItems,
-      settings: Object.assign({}, DEFAULT_SETTINGS, parsed.settings || {}),
-      sort,
-      activeSection,
+      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+      sort: VALID_SORTS.has(parsed.sort) ? parsed.sort : "aisle_desc",
+      activeSection: parsed.activeSection === "grandparents" ? "grandparents" : "family",
       presets: Array.isArray(parsed.presets) ? parsed.presets : [],
       previousList: Array.isArray(parsed.previousList) ? parsed.previousList : null
     };
   } catch {
     return {
       items: fallbackItems,
-      settings: Object.assign({}, DEFAULT_SETTINGS),
+      settings: { ...DEFAULT_SETTINGS },
       sort: "aisle_desc",
       activeSection: "family",
       presets: [],
@@ -87,6 +83,8 @@ function loadState() {
 let state = loadState();
 let activeSection = state.activeSection;
 let isExportingPdf = false;
+let currentSheetFontPt = DEFAULT_SETTINGS.maxFont;
+let currentSheetRatio = "1fr 1fr";
 
 function saveState() {
   try {
@@ -119,7 +117,6 @@ const els = {
   minFontInput: document.getElementById("minFontInput"),
   maxFontInput: document.getElementById("maxFontInput"),
   splitFontInput: document.getElementById("splitFontInput"),
-  colSwitchFontInput: document.getElementById("colSwitchFontInput"),
   rowGapInput: document.getElementById("rowGapInput"),
   boxPaddingInput: document.getElementById("boxPaddingInput"),
   boxGapInput: document.getElementById("boxGapInput"),
@@ -128,7 +125,6 @@ const els = {
   colorFamily: document.getElementById("colorFamily"),
   colorGrandparents: document.getElementById("colorGrandparents"),
   autoSplitRatio: document.getElementById("autoSplitRatio"),
-  autoColumnsFamily: document.getElementById("autoColumnsFamily"),
   btnManageBold: document.getElementById("btnManageBold"),
   boldManager: document.getElementById("boldManager"),
   btnCloseBoldManager: document.getElementById("btnCloseBoldManager"),
@@ -159,27 +155,45 @@ function getActiveMarker() {
   return state.settings.markerMode || "●";
 }
 
-function applySettings() {
-  document.documentElement.style.setProperty("--row-gap-sheet", `${state.settings.rowGap}mm`);
-  document.documentElement.style.setProperty("--box-padding", `${state.settings.boxPadding}mm`);
-  document.documentElement.style.setProperty("--box-gap", `${state.settings.boxGap}mm`);
-  document.documentElement.style.setProperty("--color-family", state.settings.colorFamily);
-  document.documentElement.style.setProperty("--color-grandparents", state.settings.colorGrandparents);
+function hexToRgb(hex) {
+  const clean = String(hex || "#111827").replace("#", "");
+  const full = clean.length === 3 ? clean.split("").map(c => c + c).join("") : clean;
+  const num = parseInt(full, 16);
+  if (!Number.isFinite(num)) return [17, 24, 39];
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
 
-  els.colorFamily.value = state.settings.colorFamily;
-  els.colorGrandparents.value = state.settings.colorGrandparents;
-  els.minFontInput.value = state.settings.minFont;
-  els.maxFontInput.value = state.settings.maxFont;
-  els.splitFontInput.value = state.settings.splitFont;
-  els.colSwitchFontInput.value = state.settings.colSwitchFont;
-  els.rowGapInput.value = state.settings.rowGap;
-  els.boxPaddingInput.value = state.settings.boxPadding;
-  els.boxGapInput.value = state.settings.boxGap;
-  els.markerSelect.value = state.settings.markerMode;
-  els.markerCustomInput.value = state.settings.markerCustom;
-  els.markerCustomInput.classList.toggle("hidden", state.settings.markerMode !== "custom");
-  els.autoSplitRatio.checked = Boolean(state.settings.autoSplitRatio);
-  els.autoColumnsFamily.checked = Boolean(state.settings.autoColumnsFamily);
+function pdfSafeText(str) {
+  return String(str ?? "")
+    .normalize("NFC")
+    .replaceAll("●", "*")
+    .replaceAll("○", "o")
+    .replaceAll("▸", ">")
+    .replaceAll("▪", "-")
+    .replaceAll("☐", "[ ]")
+    .replaceAll("–", "-");
+}
+
+function syncSettingsInputs() {
+  const s = state.settings;
+  document.documentElement.style.setProperty("--row-gap-sheet", `${s.rowGap}mm`);
+  document.documentElement.style.setProperty("--box-padding", `${s.boxPadding}mm`);
+  document.documentElement.style.setProperty("--box-gap", `${s.boxGap}mm`);
+  document.documentElement.style.setProperty("--color-family", s.colorFamily);
+  document.documentElement.style.setProperty("--color-grandparents", s.colorGrandparents);
+
+  els.colorFamily.value = s.colorFamily;
+  els.colorGrandparents.value = s.colorGrandparents;
+  els.minFontInput.value = s.minFont;
+  els.maxFontInput.value = s.maxFont;
+  els.splitFontInput.value = s.splitFont;
+  els.rowGapInput.value = s.rowGap;
+  els.boxPaddingInput.value = s.boxPadding;
+  els.boxGapInput.value = s.boxGap;
+  els.markerSelect.value = s.markerMode;
+  els.markerCustomInput.value = s.markerCustom;
+  els.markerCustomInput.classList.toggle("hidden", s.markerMode !== "custom");
+  els.autoSplitRatio.checked = Boolean(s.autoSplitRatio);
   els.sortSelect.value = VALID_SORTS.has(state.sort) ? state.sort : "aisle_desc";
   els.btnRestorePrevious.disabled = !state.previousList;
 }
@@ -330,25 +344,33 @@ function renderBoldManager() {
   }
 }
 
-function buildSectionHTML(sectionKey) {
+function groupSectionByAisle(sectionKey) {
   const selected = state.items.filter(i => i.section === sectionKey && i.qty > 0);
   const groups = new Map();
-
   for (const item of selected) {
     const key = normalizeAisle(item.aisle);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(item);
   }
+  return [...groups.keys()]
+    .sort((a, b) => aisleRank(b) - aisleRank(a))
+    .map(aisle => ({
+      aisle,
+      items: groups.get(aisle).sort((a, b) => a.name.localeCompare(b.name, "it"))
+    }));
+}
 
-  const sortedAisles = [...groups.keys()].sort((a, b) => aisleRank(b) - aisleRank(a));
-  if (!sortedAisles.length) return "";
-
+function buildSectionHTML(sectionKey, title) {
+  const groups = groupSectionByAisle(sectionKey);
   const marker = escapeHTML(getActiveMarker());
-  let html = "";
-  for (const aisle of sortedAisles) {
-    const items = groups.get(aisle).sort((a, b) => a.name.localeCompare(b.name, "it"));
-    html += `<div class="aisle-block"><div class="aisle-title">CORSIA ${escapeHTML(aisle)}</div>`;
-    for (const it of items) {
+  let html = `<div class="sheet-col-title">${escapeHTML(title)}</div>`;
+  if (!groups.length) {
+    html += `<div style="opacity:0.55;font-style:italic;text-align:center;margin-top:4mm;">Nessun prodotto</div>`;
+    return html;
+  }
+  for (const g of groups) {
+    html += `<div class="aisle-block"><div class="aisle-title">CORSIA ${escapeHTML(g.aisle)}</div>`;
+    for (const it of g.items) {
       const qtyLabel = it.qty > 1 ? `<span class="item-qty">x${it.qty}</span>` : "";
       const isExtremeWord = !/\s/.test(it.name) && it.name.length > 28;
       html += `
@@ -364,69 +386,144 @@ function buildSectionHTML(sectionKey) {
   return html;
 }
 
-function getSectionStats(sectionKey) {
-  const selected = state.items.filter(i => i.section === sectionKey && i.qty > 0);
-  const aisles = new Set(selected.map(i => normalizeAisle(i.aisle)));
-  const longLines = selected.filter(i => i.name.length > 26).length;
-  const units = selected.length + aisles.size * 1.8 + longLines * 0.6;
-  return { count: selected.length, aisles: aisles.size, units };
-}
-
 function fitSheetToOnePage() {
-  els.colFamily.innerHTML = buildSectionHTML("family");
-  els.colGrandparents.innerHTML = buildSectionHTML("grandparents");
-
-  const minFs = Math.max(1.5, Number(state.settings.minFont) || 5);
+  const minFs = Math.max(4, Number(state.settings.minFont) || 5.5);
   const maxFs = Math.max(minFs, Number(state.settings.maxFont) || 10.5);
   const splitFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.splitFont) || 7.5));
-  const colSwitchFs = Math.max(minFs, Math.min(maxFs, Number(state.settings.colSwitchFont) || 6.5));
 
-  const fam = getSectionStats("family");
-  const non = getSectionStats("grandparents");
-  const totalSelected = fam.count + non.count;
+  const famGroups = groupSectionByAisle("family");
+  const nonGroups = groupSectionByAisle("grandparents");
+  const famCount = famGroups.reduce((acc, g) => acc + g.items.length, 0);
+  const nonCount = nonGroups.reduce((acc, g) => acc + g.items.length, 0);
+  const totalSelected = famCount + nonCount;
 
-  const rowPitchPt = maxFs + (Number(state.settings.rowGap) || 0) * 1.6;
-  const usableUnitsPerCol = Math.max(12, (275 * 2.83) / Math.max(6, rowPitchPt));
+  els.colFamily.innerHTML = buildSectionHTML("family", `Famiglia (${famCount})`);
+  els.colGrandparents.innerHTML = buildSectionHTML("grandparents", `Nonni (${nonCount})`);
 
+  const targetHeightPx = (297 - 12) * 3.7795; // 285mm utili in px
   let ratio = "1fr 1fr";
   let ratioLabel = "50/50";
-  let familyCols = 1;
+  let chosenFs = maxFs;
+  let overflows = false;
 
-  const maxUnitsHalf = Math.max(fam.units, non.units);
-  let fs = Math.min(maxFs, Math.max(minFs, (275 * 2.83) / Math.max(1, maxUnitsHalf * 1.55)));
+  const measure = (fs, gridRatio) => {
+    els.a4Sheet.style.setProperty("--sheet-cols", gridRatio);
+    els.a4Sheet.style.setProperty("--font-size-sheet", `${fs.toFixed(2)}pt`);
+    const hFam = els.colFamily.scrollHeight;
+    const hNon = els.colGrandparents.scrollHeight;
+    return Math.max(hFam, hNon);
+  };
 
-  if (!state.settings.autoSplitRatio) {
-    ratio = "1fr 1fr";
-    ratioLabel = "50/50";
-    if (state.settings.autoColumnsFamily && fam.units > usableUnitsPerCol * 0.85) {
-      familyCols = 2;
-      fs = Math.min(maxFs, Math.max(minFs, fs * 1.25));
+  for (let pass = 0; pass < 2; pass++) {
+    els.a4Sheet.style.setProperty("--sheet-cols", ratio);
+    let low = minFs;
+    let high = maxFs;
+    let best = minFs;
+    for (let i = 0; i < 14; i++) {
+      const mid = (low + high) / 2;
+      const maxH = measure(mid, ratio);
+      if (maxH <= targetHeightPx) {
+        best = mid;
+        low = mid;
+      } else {
+        high = mid;
+      }
     }
-  } else {
-    if (fs < splitFs && fam.units >= non.units) {
+    chosenFs = best;
+    const finalH = measure(chosenFs, ratio);
+    overflows = finalH > targetHeightPx + 2;
+
+    if (pass === 0 && state.settings.autoSplitRatio && chosenFs < splitFs && famCount > nonCount) {
       ratio = "2fr 1fr";
       ratioLabel = "2/3-1/3";
-      const famUnits23 = fam.units * 0.72;
-      const nonUnits13 = non.units * 1.45;
-      fs = Math.min(maxFs, Math.max(minFs, (275 * 2.83) / Math.max(1, Math.max(famUnits23, nonUnits13) * 1.55)));
+      continue;
     }
-
-    if (state.settings.autoColumnsFamily && fs < colSwitchFs && fam.count >= 8) {
-      ratio = "2fr 1fr";
-      ratioLabel = "2/3-1/3";
-      familyCols = 2;
-      const famUnits2Col = fam.units * 0.45;
-      const nonUnits13 = non.units * 1.45;
-      fs = Math.min(maxFs, Math.max(minFs, (275 * 2.83) / Math.max(1, Math.max(famUnits2Col, nonUnits13) * 1.55)));
-    }
+    break;
   }
 
-  els.a4Sheet.style.setProperty("--sheet-cols", ratio);
-  els.a4Sheet.style.setProperty("--family-cols", String(familyCols));
-  els.a4Sheet.style.setProperty("--font-size-sheet", `${fs.toFixed(2)}pt`);
+  currentSheetFontPt = Number(chosenFs.toFixed(2));
+  currentSheetRatio = ratio;
 
-  els.fitStatus.textContent =
-    `Tutti i ${totalSelected} prodotti su 1 A4 · ${fs.toFixed(2)}pt · Riquadri ${ratioLabel} · Famiglia ${familyCols} col.`;
+  els.fitStatus.classList.toggle("warn", overflows);
+  els.fitStatus.textContent = overflows
+    ? `Attenzione: ${totalSelected} prodotti superano 1 A4 anche a ${currentSheetFontPt}pt (il PDF userà più pagine).`
+    : `Tutti i ${totalSelected} prodotti su 1 A4 · ${currentSheetFontPt}pt · Riquadri ${ratioLabel}`;
+}
+
+function drawColumnPdf(doc, title, groups, x, y, width, maxY, colorRgb, fontPt, markerChar) {
+  const [r, g, b] = colorRgb;
+  const lineH = fontPt * 0.46 + (Number(state.settings.rowGap) || 0) * 0.65;
+  let curY = y;
+
+  doc.setDrawColor(180, 185, 195);
+  doc.setLineWidth(0.25);
+  doc.rect(x, y, width, maxY - y);
+
+  curY += 4.5;
+  doc.setTextColor(r, g, b);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(Math.max(7.5, fontPt + 0.8));
+  doc.text(pdfSafeText(title), x + width / 2, curY, { align: "center" });
+  curY += 1.5;
+  doc.setDrawColor(r, g, b);
+  doc.line(x + 2, curY, x + width - 2, curY);
+  curY += 3.5;
+
+  if (!groups.length) {
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(fontPt);
+    doc.text("Nessun prodotto", x + width / 2, curY + 2, { align: "center" });
+    return;
+  }
+
+  const safeMarker = pdfSafeText(markerChar);
+
+  for (const grp of groups) {
+    if (curY + lineH * 2.2 > maxY) {
+      doc.addPage();
+      curY = 10;
+      doc.setDrawColor(180, 185, 195);
+      doc.rect(x, curY, width, maxY - 10);
+      curY += 5;
+      doc.setTextColor(r, g, b);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(Math.max(7.5, fontPt + 0.8));
+      doc.text(pdfSafeText(`${title} (segue)`), x + width / 2, curY, { align: "center" });
+      curY += 4;
+    }
+
+    doc.setTextColor(r, g, b);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(Math.max(6.5, fontPt + 0.2));
+    doc.text(pdfSafeText(`CORSIA ${grp.aisle}`), x + width / 2, curY, { align: "center" });
+    curY += 1.2;
+    doc.line(x + 2, curY, x + width - 2, curY);
+    curY += lineH * 0.85;
+
+    for (const item of grp.items) {
+      if (curY > maxY - 2) {
+        doc.addPage();
+        curY = 12;
+      }
+      const qtyStr = item.qty > 1 ? `x${item.qty}` : "";
+      const qtyW = qtyStr ? doc.getTextWidth(qtyStr) + 1.5 : 0;
+      const maxTextW = Math.max(10, width - 8 - qtyW);
+
+      doc.setFont("helvetica", item.bold ? "bold" : "normal");
+      doc.setFontSize(fontPt);
+      doc.text(safeMarker, x + 2, curY);
+
+      const lines = doc.splitTextToSize(pdfSafeText(item.name), maxTextW);
+      doc.text(lines, x + 5.5, curY);
+
+      if (qtyStr) {
+        doc.setFont("helvetica", "bold");
+        doc.text(qtyStr, x + width - 2, curY, { align: "right" });
+      }
+      curY += lines.length * lineH;
+    }
+    curY += 2.2;
+  }
 }
 
 async function exportSheetToSinglePagePdf() {
@@ -439,63 +536,57 @@ async function exportSheetToSinglePagePdf() {
   try {
     snapshotCurrentList();
     saveState();
-    applySettings();
+    syncSettingsInputs();
     fitSheetToOnePage();
 
-    if (typeof window.html2canvas !== "function" || !window.jspdf?.jsPDF) {
+    const jsPDFCtor = window.jspdf?.jsPDF;
+    if (!jsPDFCtor) {
       window.print();
       return;
     }
 
-    // Cattura su un clone offscreen con larghezza A4 fissa per evitare clip su mobile
-    const clone = els.a4Sheet.cloneNode(true);
-    clone.style.position = "fixed";
-    clone.style.left = "-99999px";
-    clone.style.top = "0";
-    clone.style.width = "210mm";
-    clone.style.minHeight = "297mm";
-    clone.style.height = "auto";
-    clone.style.boxShadow = "none";
-    clone.style.transform = "none";
-    document.body.appendChild(clone);
-
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-
-    const canvas = await window.html2canvas(clone, {
-      scale: 2,
-      useCORS: true,
-      backgroundColor: "#ffffff",
-      logging: false
-    });
-
-    document.body.removeChild(clone);
-
-    const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
-
+    const doc = new jsPDFCtor({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
     const pageW = 210;
-    const pageH = 297;
-    const margin = 5;
-    const maxW = pageW - margin * 2;
-    const maxH = pageH - margin * 2;
+    const margin = 6;
+    const gap = Math.max(2, Number(state.settings.boxGap) || 3);
+    const usableW = pageW - margin * 2 - gap;
+    const famW = currentSheetRatio === "2fr 1fr" ? usableW * (2 / 3) : usableW / 2;
+    const nonW = usableW - famW;
+    const maxY = 291;
 
-    const imgRatio = canvas.width / canvas.height;
-    let drawW = maxW;
-    let drawH = drawW / imgRatio;
+    const famGroups = groupSectionByAisle("family");
+    const nonGroups = groupSectionByAisle("grandparents");
+    const famCount = famGroups.reduce((a, g) => a + g.items.length, 0);
+    const nonCount = nonGroups.reduce((a, g) => a + g.items.length, 0);
 
-    if (drawH > maxH) {
-      drawH = maxH;
-      drawW = drawH * imgRatio;
-    }
+    drawColumnPdf(
+      doc,
+      `FAMIGLIA (${famCount})`,
+      famGroups,
+      margin,
+      margin,
+      famW,
+      maxY,
+      hexToRgb(state.settings.colorFamily),
+      currentSheetFontPt,
+      getActiveMarker()
+    );
 
-    const offsetX = (pageW - drawW) / 2;
-    const offsetY = margin;
-
-    const imgData = canvas.toDataURL("image/jpeg", 0.94);
-    pdf.addImage(imgData, "JPEG", offsetX, offsetY, drawW, drawH, undefined, "FAST");
+    drawColumnPdf(
+      doc,
+      `NONNI (${nonCount})`,
+      nonGroups,
+      margin + famW + gap,
+      margin,
+      nonW,
+      maxY,
+      hexToRgb(state.settings.colorGrandparents),
+      currentSheetFontPt,
+      getActiveMarker()
+    );
 
     const stamp = new Date().toISOString().slice(0, 10);
-    pdf.save(`lista-spesa-a4-${stamp}.pdf`);
+    doc.save(`lista-spesa-a4-${stamp}.pdf`);
   } catch (err) {
     console.error("Errore export PDF:", err);
     window.print();
@@ -541,7 +632,7 @@ function renderPresets() {
         if (target) target.qty = Math.max(1, Number(entry.qty) || 1);
       }
       saveState();
-      applySettings();
+      syncSettingsInputs();
       updateSummary();
       alert(`Preset "${preset.name}" applicato.`);
     });
@@ -590,7 +681,7 @@ els.btnResetSection.addEventListener("click", () => {
   snapshotCurrentList();
   state.items.forEach(i => { if (i.section === activeSection) i.qty = 0; });
   saveState();
-  applySettings();
+  syncSettingsInputs();
   renderList();
   updateSummary();
 });
@@ -635,10 +726,9 @@ els.btnCloseBoldManager.addEventListener("click", () => {
 });
 
 const onSettingsChange = () => {
-  state.settings.minFont = Number(els.minFontInput.value) || 1.5;
+  state.settings.minFont = Number(els.minFontInput.value) || 5.5;
   state.settings.maxFont = Number(els.maxFontInput.value) || 10.5;
   state.settings.splitFont = Number(els.splitFontInput.value) || 7.5;
-  state.settings.colSwitchFont = Number(els.colSwitchFontInput.value) || 6.5;
   state.settings.rowGap = Math.max(0, Number(els.rowGapInput.value) || 0);
   state.settings.boxPadding = Math.max(0, Number(els.boxPaddingInput.value) || 0);
   state.settings.boxGap = Math.max(0, Number(els.boxGapInput.value) || 0);
@@ -647,9 +737,8 @@ const onSettingsChange = () => {
   state.settings.colorFamily = els.colorFamily.value;
   state.settings.colorGrandparents = els.colorGrandparents.value;
   state.settings.autoSplitRatio = els.autoSplitRatio.checked;
-  state.settings.autoColumnsFamily = els.autoColumnsFamily.checked;
   saveState();
-  applySettings();
+  syncSettingsInputs();
   fitSheetToOnePage();
 };
 
@@ -657,7 +746,6 @@ const onSettingsChange = () => {
   els.minFontInput,
   els.maxFontInput,
   els.splitFontInput,
-  els.colSwitchFontInput,
   els.rowGapInput,
   els.boxPaddingInput,
   els.boxGapInput,
@@ -665,8 +753,7 @@ const onSettingsChange = () => {
   els.markerCustomInput,
   els.colorFamily,
   els.colorGrandparents,
-  els.autoSplitRatio,
-  els.autoColumnsFamily
+  els.autoSplitRatio
 ].forEach(el => {
   el.addEventListener("input", onSettingsChange);
   el.addEventListener("change", onSettingsChange);
@@ -696,6 +783,6 @@ els.savePresetForm.addEventListener("submit", e => {
   renderPresets();
 });
 
-applySettings();
+syncSettingsInputs();
 setView(activeSection);
 updateSummary();
