@@ -6,7 +6,6 @@
   --color-family: #111827;
   --color-grandparents: #b91c1c;
   --sheet-cols: 1fr 1fr;
-  --family-cols: 1;
 }
 
 * { box-sizing: border-box; }
@@ -67,6 +66,7 @@ body {
   font-size: 14px;
 }
 button { background: #111827; color: #fff; border-color: #111827; cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
 button.secondary { background: #fff; color: #111827; }
 button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 
@@ -206,7 +206,6 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 .a4-sheet {
   width: 210mm;
   min-height: 297mm;
-  height: auto;
   padding: 6mm;
   background: #fff;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
@@ -215,23 +214,27 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
   gap: var(--box-gap);
   font-size: var(--font-size-sheet);
   line-height: 1.18;
-  overflow: visible;
 }
 
 .col-section {
   min-width: 0;
   border: 0.75pt dashed #9ca3af;
   padding: var(--box-padding);
-  overflow: visible;
+  display: flex;
+  flex-direction: column;
 }
-.col-family {
-  color: var(--color-family);
-  column-count: var(--family-cols);
-  column-gap: var(--box-gap);
-  column-fill: balance;
-}
-.col-grandparents {
-  color: var(--color-grandparents);
+.col-family { color: var(--color-family); }
+.col-grandparents { color: var(--color-grandparents); }
+
+.sheet-col-title {
+  font-weight: 800;
+  font-size: 0.95em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: center;
+  padding-bottom: 1mm;
+  margin-bottom: 1.5mm;
+  border-bottom: 1pt solid currentColor;
 }
 
 .aisle-block { break-inside: avoid; margin-bottom: 1.5mm; }
@@ -262,6 +265,7 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
 .item-qty { font-weight: 700; white-space: nowrap; }
 
 .fit-status { text-align: center; font-size: 13px; color: #374151; margin-top: 8px; }
+.fit-status.warn { color: #b91c1c; font-weight: 600; }
 
 @page {
   size: A4 portrait;
@@ -277,62 +281,38 @@ button.danger { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
     display: none !important;
   }
 
-  html,
-  body {
-    width: 200mm !important;
-    height: 287mm !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #fff !important;
-    overflow: hidden !important;
+  html, body {
+    width: 200mm;
+    margin: 0;
+    padding: 0;
+    background: #fff;
   }
 
-  .print-workspace,
-  .sheet-wrapper {
-    width: 100% !important;
-    height: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: hidden !important;
-    display: block !important;
+  .print-workspace, .sheet-wrapper {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    display: block;
   }
 
   .a4-sheet {
-    box-shadow: none !important;
-    width: 200mm !important;
-    min-height: 0 !important;
-    height: 287mm !important;
-    max-height: 287mm !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    display: grid !important;
-    grid-template-columns: var(--sheet-cols) !important;
-    gap: var(--box-gap) !important;
-    font-size: var(--font-size-sheet) !important;
-    line-height: 1.14 !important;
-    overflow: hidden !important;
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-    transform: scale(var(--print-scale, 1));
-    transform-origin: top left;
+    box-shadow: none;
+    width: 200mm;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    gap: var(--box-gap);
+    font-size: var(--font-size-sheet);
+    line-height: 1.14;
   }
 
   .col-section {
-    border-color: #cbd5e1 !important;
-    padding: var(--box-padding) !important;
-    height: 100% !important;
-    overflow: hidden !important;
-    break-inside: avoid !important;
+    border-color: #cbd5e1;
+    padding: var(--box-padding);
   }
 
-  .col-family {
-    column-count: var(--family-cols) !important;
-    column-gap: var(--box-gap) !important;
-  }
-
-  .aisle-block,
-  .item-line {
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
+  .aisle-block, .item-line {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
