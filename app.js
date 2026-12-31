@@ -1,6 +1,6 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v14";
+const STORAGE_KEY = "spesa_a4_state_v15";
 
 const DEFAULT_SETTINGS = {
   minFont: 5.5,
@@ -398,8 +398,32 @@ function groupSectionByAisle(sectionKey) {
     }));
 }
 
-function splitSequentialWithBreaks(groups, numCols, capacityPerCol) {
-  if (numCols <= 1 || !groups.length) return [groups];
+function rowsToGroups(rows) {
+  const out = [];
+  let current = null;
+  for (const r of rows) {
+    if (r.type === "header") {
+      current = { aisle: r.aisle, continued: r.isContinued, items: [] };
+      out.push(current);
+    } else {
+      if (!current || current.aisle !== r.aisle) {
+        current = { aisle: r.aisle, continued: true, items: [] };
+        out.push(current);
+      }
+      current.items.push(r.item);
+    }
+  }
+  return out;
+}
+
+function splitSequentialByMeasure(containerEl, title, groups, colsCount, fontPt, targetHeightPx) {
+  if (colsCount <= 1 || !groups.length) {
+    const subcols = [groups];
+    containerEl.style.fontSize = `${fontPt.toFixed(2)}pt`;
+    containerEl.innerHTML = buildSectionHTML(title, subcols, 1);
+    const overflows = containerEl.scrollHeight > targetHeightPx + 2;
+    return { subcols, overflows };
+  }
 
   const flatRows = [];
   for (const g of groups) {
@@ -409,45 +433,57 @@ function splitSequentialWithBreaks(groups, numCols, capacityPerCol) {
     }
   }
 
-  const cols = Array.from({ length: numCols }, () => []);
+  const marker = escapeHTML(getActiveMarker());
+  const totalCount = groups.reduce((s, g) => s + g.items.length, 0);
+  const headerHtml = `<div class="sheet-col-title">${escapeHTML(title)} (${totalCount})</div>`;
+
+  // Misura l'altezza disponibile per ciascuna sotto-colonna
+  containerEl.style.fontSize = `${fontPt.toFixed(2)}pt`;
+  containerEl.innerHTML = `${headerHtml}<div class="section-columns cols-2"><div class="section-subcol"></div><div class="section-subcol"></div></div>`;
+  const titleHeight = containerEl.querySelector(".sheet-col-title")?.offsetHeight || 0;
+  const colBudgetPx = Math.max(40, targetHeightPx - titleHeight - 6);
+
+  const subcolsRows = Array.from({ length: colsCount }, () => []);
   let colIdx = 0;
-  let used = 0;
+
+  const tempDiv = document.createElement("div");
+  tempDiv.style.position = "absolute";
+  tempDiv.style.visibility = "hidden";
+  tempDiv.style.pointerEvents = "none";
+  tempDiv.style.width = `${(containerEl.clientWidth - 18) / colsCount}px`;
+  tempDiv.style.fontSize = `${fontPt.toFixed(2)}pt`;
+  tempDiv.style.lineHeight = getComputedStyle(containerEl).lineHeight;
+  containerEl.appendChild(tempDiv);
+
+  const renderRowsToTemp = (rows) => {
+    tempDiv.innerHTML = renderSubcolHTML(rowsToGroups(rows), marker);
+    return tempDiv.scrollHeight;
+  };
 
   for (let i = 0; i < flatRows.length; i++) {
     const row = flatRows[i];
-    const cost = row.type === "header" ? 1.8 : (row.item.name.length > 26 ? 1.8 : 1.0);
+    const candidate = [...subcolsRows[colIdx], row];
+    const h = renderRowsToTemp(candidate);
 
-    if (colIdx < numCols - 1 && used + cost > capacityPerCol && cols[colIdx].length > 0) {
+    if (colIdx < colsCount - 1 && h > colBudgetPx && subcolsRows[colIdx].length > 0) {
       colIdx++;
-      used = 0;
       if (row.type === "item") {
-        cols[colIdx].push({ type: "header", aisle: row.aisle, isContinued: true });
-        used += 1.8;
+        subcolsRows[colIdx].push({ type: "header", aisle: row.aisle, isContinued: true });
       }
     }
-
-    cols[colIdx].push(row);
-    used += cost;
+    subcolsRows[colIdx].push(row);
   }
 
-  // Riconverti ogni colonna in array di gruppi (mantenendo header con eventuale "(segue)")
-  return cols.map(rows => {
-    const out = [];
-    let current = null;
-    for (const r of rows) {
-      if (r.type === "header") {
-        current = { aisle: r.aisle, continued: r.isContinued, items: [] };
-        out.push(current);
-      } else {
-        if (!current || current.aisle !== r.aisle) {
-          current = { aisle: r.aisle, continued: true, items: [] };
-          out.push(current);
-        }
-        current.items.push(r.item);
-      }
-    }
-    return out;
-  });
+  containerEl.removeChild(tempDiv);
+
+  const subcols = subcolsRows.map(rowsToGroups);
+  containerEl.innerHTML = buildSectionHTML(title, subcols, colsCount);
+
+  const subcolEls = [...containerEl.querySelectorAll(".section-subcol")];
+  const anySubcolOverflow = subcolEls.some(el => el.scrollHeight > colBudgetPx + 4);
+  const overflows = anySubcolOverflow || containerEl.scrollHeight > targetHeightPx + 2;
+
+  return { subcols, overflows };
 }
 
 function renderSubcolHTML(groups, marker) {
@@ -488,27 +524,31 @@ function buildSectionHTML(title, subcols, colsCount) {
 }
 
 function solveSectionFont(containerEl, title, groups, colsCount, minFs, maxFs, targetHeightPx) {
-  const totalRows = groups.reduce((s, g) => s + g.items.length + 1.8, 0);
-  const capPerCol = Math.max(4, totalRows / colsCount);
-  const subcols = splitSequentialWithBreaks(groups, colsCount, capPerCol);
-  containerEl.innerHTML = buildSectionHTML(title, subcols, colsCount);
-
   let low = minFs;
   let high = maxFs;
   let best = minFs;
+  let bestSubcols = [groups];
+  let bestOverflow = true;
+
   for (let i = 0; i < 14; i++) {
     const mid = (low + high) / 2;
-    containerEl.style.fontSize = `${mid.toFixed(2)}pt`;
-    if (containerEl.scrollHeight <= targetHeightPx) {
+    const res = splitSequentialByMeasure(containerEl, title, groups, colsCount, mid, targetHeightPx);
+    if (!res.overflows) {
       best = mid;
+      bestSubcols = res.subcols;
+      bestOverflow = false;
       low = mid;
     } else {
       high = mid;
     }
   }
-  containerEl.style.fontSize = `${best.toFixed(2)}pt`;
-  const overflows = containerEl.scrollHeight > targetHeightPx + 2;
-  return { fs: best, overflows, subcols };
+
+  const finalRes = splitSequentialByMeasure(containerEl, title, groups, colsCount, best, targetHeightPx);
+  return {
+    fs: best,
+    overflows: finalRes.overflows && bestOverflow,
+    subcols: finalRes.subcols
+  };
 }
 
 function fitSheetToOnePage() {
@@ -669,10 +709,97 @@ function drawColumnPdf(doc, title, subcols, x, y, width, maxY, colorRgb, fontPt,
   const colCount = Math.max(1, subcols.length);
   const subGap = 2.2;
   const subW = (width - 4 - subGap * (colCount - 1)) / colCount;
+  const allGroups = subcols.flat();
+  const lineH = fontPt * 0.45 + (Number(state.settings.rowGap) || 0) * 0.62;
+  const safeMarker = pdfSafeText(markerChar);
 
-  for (let i = 0; i < colCount; i++) {
-    const subX = x + 2 + i * (subW + subGap);
-    drawGroupListPdf(doc, subcols[i], subX, curY, subW, maxY, colorRgb, fontPt, markerChar, title);
+  let subIdx = 0;
+  let subY = curY;
+  let subX = x + 2;
+
+  const advanceSubcol = () => {
+    if (subIdx + 1 < colCount) {
+      subIdx++;
+      subX = x + 2 + subIdx * (subW + subGap);
+      subY = curY;
+      return true;
+    }
+    doc.addPage();
+    subIdx = 0;
+    subX = x + 2;
+    subY = 10;
+    doc.setDrawColor(180, 185, 195);
+    doc.rect(x, subY, width, maxY - 10);
+    subY += 5;
+    doc.setTextColor(r, g, b);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(Math.max(7.5, fontPt + 0.8));
+    doc.text(pdfSafeText(`${title} (segue)`), x + width / 2, subY, { align: "center" });
+    subY += 4;
+    return false;
+  };
+
+  for (const grp of allGroups) {
+    let continued = Boolean(grp.continued);
+    let idx = 0;
+    while (idx < grp.items.length) {
+      if (subY + lineH * 2.1 > maxY) {
+        advanceSubcol();
+        continued = true;
+      }
+      const headerLabel = continued ? `CORSIA ${grp.aisle} (segue)` : `CORSIA ${grp.aisle}`;
+      doc.setTextColor(r, g, b);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(Math.max(6.5, fontPt + 0.2));
+      doc.text(pdfSafeText(headerLabel), subX + subW / 2, subY, { align: "center" });
+      subY += 1.1;
+      doc.line(subX + 2, subY, subX + subW - 2, subY);
+      subY += lineH * 0.85;
+
+      while (idx < grp.items.length) {
+        const item = grp.items[idx];
+        const maxTextW = Math.max(10, subW - 6.8);
+        const label = item.qty > 1 ? `${item.name} (${item.qty})` : item.name;
+        doc.setFont("helvetica", item.bold ? "bold" : "normal");
+        doc.setFontSize(fontPt);
+        const lines = doc.splitTextToSize(pdfSafeText(label), maxTextW);
+        const neededH = lines.length * lineH;
+
+        if (subY + neededH > maxY - 1.5 && idx > 0) {
+          advanceSubcol();
+          continued = true;
+          break;
+        }
+        if (subY + neededH > maxY - 1.5 && idx === 0) {
+          advanceSubcol();
+          continued = true;
+          break;
+        }
+
+        doc.text(safeMarker, subX + 1.6, subY);
+        if (item.qty > 1 && lines.length > 0) {
+          const lastIdx = lines.length - 1;
+          const suffix = `(${item.qty})`;
+          const basePart = lines[lastIdx].endsWith(suffix)
+            ? lines[lastIdx].slice(0, -suffix.length)
+            : lines[lastIdx];
+          if (lastIdx > 0) {
+            doc.text(lines.slice(0, lastIdx), subX + 4.8, subY);
+          }
+          const yLast = subY + lastIdx * lineH;
+          doc.setFont("helvetica", item.bold ? "bold" : "normal");
+          doc.text(basePart, subX + 4.8, yLast);
+          const baseW = doc.getTextWidth(basePart);
+          doc.setFont("helvetica", "bold");
+          doc.text(suffix, subX + 4.8 + baseW, yLast);
+        } else {
+          doc.text(lines, subX + 4.8, subY);
+        }
+        subY += neededH;
+        idx++;
+      }
+    }
+    subY += 2.0;
   }
 }
 
