@@ -1,6 +1,6 @@
 import { INITIAL_ITEMS } from "./data.js";
 
-const STORAGE_KEY = "spesa_a4_state_v15";
+const STORAGE_KEY = "spesa_a4_state_v16";
 
 const DEFAULT_SETTINGS = {
   minFont: 5.5,
@@ -437,35 +437,51 @@ function splitSequentialByMeasure(containerEl, title, groups, colsCount, fontPt,
   const totalCount = groups.reduce((s, g) => s + g.items.length, 0);
   const headerHtml = `<div class="sheet-col-title">${escapeHTML(title)} (${totalCount})</div>`;
 
-  // Misura l'altezza disponibile per ciascuna sotto-colonna
+  // Calcola il budget verticale reale della colonna (in px, coerente con A4 297mm - margini/padding)
+  const boxPadMm = Math.max(0, Number(state.settings.boxPadding) || 2);
+  const pxPerMm = 3.7795275591;
+  const innerSheetHeightPx = (297 - 12 - boxPadMm * 2) * pxPerMm;
+
   containerEl.style.fontSize = `${fontPt.toFixed(2)}pt`;
   containerEl.innerHTML = `${headerHtml}<div class="section-columns cols-2"><div class="section-subcol"></div><div class="section-subcol"></div></div>`;
-  const titleHeight = containerEl.querySelector(".sheet-col-title")?.offsetHeight || 0;
-  const colBudgetPx = Math.max(40, targetHeightPx - titleHeight - 6);
+  const titleEl = containerEl.querySelector(".sheet-col-title");
+  const titleRect = titleEl ? titleEl.getBoundingClientRect() : { height: 24 };
+  const titleHeight = titleRect.height > 0 ? titleRect.height + 8 : 26;
+  const colBudgetPx = Math.max(80, Math.min(targetHeightPx, innerSheetHeightPx) - titleHeight);
+
+  // Larghezza reale di una sotto-colonna (fallback se la vista è nascosta)
+  const subcolEl0 = containerEl.querySelector(".section-subcol");
+  const measuredSubW = subcolEl0 ? subcolEl0.getBoundingClientRect().width : 0;
+  const subColWidthPx = measuredSubW > 20 ? measuredSubW : (125 * pxPerMm - 16) / colsCount;
+
+  const measureWrap = document.createElement("div");
+  measureWrap.style.position = "fixed";
+  measureWrap.style.left = "-99999px";
+  measureWrap.style.top = "0";
+  measureWrap.style.width = `${subColWidthPx}px`;
+  measureWrap.style.fontSize = `${fontPt.toFixed(2)}pt`;
+  measureWrap.style.lineHeight = getComputedStyle(containerEl).lineHeight || "1.16";
+  measureWrap.style.color = getComputedStyle(containerEl).color || "#111827";
+  measureWrap.style.visibility = "hidden";
+  document.body.appendChild(measureWrap);
+
+  const measureRowsHeight = (rows) => {
+    measureWrap.innerHTML = renderSubcolHTML(rowsToGroups(rows), marker);
+    return measureWrap.getBoundingClientRect().height;
+  };
 
   const subcolsRows = Array.from({ length: colsCount }, () => []);
   let colIdx = 0;
 
-  const tempDiv = document.createElement("div");
-  tempDiv.style.position = "absolute";
-  tempDiv.style.visibility = "hidden";
-  tempDiv.style.pointerEvents = "none";
-  tempDiv.style.width = `${(containerEl.clientWidth - 18) / colsCount}px`;
-  tempDiv.style.fontSize = `${fontPt.toFixed(2)}pt`;
-  tempDiv.style.lineHeight = getComputedStyle(containerEl).lineHeight;
-  containerEl.appendChild(tempDiv);
-
-  const renderRowsToTemp = (rows) => {
-    tempDiv.innerHTML = renderSubcolHTML(rowsToGroups(rows), marker);
-    return tempDiv.scrollHeight;
-  };
-
   for (let i = 0; i < flatRows.length; i++) {
     const row = flatRows[i];
-    const candidate = [...subcolsRows[colIdx], row];
-    const h = renderRowsToTemp(candidate);
+    const currentRows = subcolsRows[colIdx];
 
-    if (colIdx < colsCount - 1 && h > colBudgetPx && subcolsRows[colIdx].length > 0) {
+    // Se stiamo per aprire una nuova corsia in una colonna già avviata, controlla se ci sta almeno header + 1 riga
+    const candidate = [...currentRows, row];
+    const h = measureRowsHeight(candidate);
+
+    if (colIdx < colsCount - 1 && h > colBudgetPx && currentRows.length > 0) {
       colIdx++;
       if (row.type === "item") {
         subcolsRows[colIdx].push({ type: "header", aisle: row.aisle, isContinued: true });
@@ -474,14 +490,15 @@ function splitSequentialByMeasure(containerEl, title, groups, colsCount, fontPt,
     subcolsRows[colIdx].push(row);
   }
 
-  containerEl.removeChild(tempDiv);
+  document.body.removeChild(measureWrap);
 
   const subcols = subcolsRows.map(rowsToGroups);
   containerEl.innerHTML = buildSectionHTML(title, subcols, colsCount);
 
+  // Verifica overflow reale sull'ultima colonna (e sulle precedenti)
   const subcolEls = [...containerEl.querySelectorAll(".section-subcol")];
-  const anySubcolOverflow = subcolEls.some(el => el.scrollHeight > colBudgetPx + 4);
-  const overflows = anySubcolOverflow || containerEl.scrollHeight > targetHeightPx + 2;
+  const anySubcolOverflow = subcolEls.some(el => el.getBoundingClientRect().height > colBudgetPx + 6);
+  const overflows = anySubcolOverflow;
 
   return { subcols, overflows };
 }
